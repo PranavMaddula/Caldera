@@ -359,11 +359,11 @@ public class ServerTests
         NativeConfig.Launch Launch(string config) => new(exe, dir, config, null, [], FreePort(), "k", false);
         var server = new BasaltServer();
         int unexpected = 0;
-        server.Exited += (_, u) => { if (u) Interlocked.Increment(ref unexpected); };
+        server.Exited += (_, u) => { if (u && server.Active?.ConfigPath == stay) Interlocked.Increment(ref unexpected); }; // a report before the restart is correct
         try
         {
             server.Start(Launch(crash));
-            while (server.IsRunning) await Task.Delay(5);
+            while (server.IsRunning) Thread.Sleep(5); // not Task.Delay: on a busy machine it can resume after the 2 s in which the exit is held back
             server.Start(Launch(stay));
             await Task.Delay(3000);
             Assert.Equal(0, unexpected);
