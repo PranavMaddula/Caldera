@@ -2,7 +2,7 @@
 
 **Lightweight desktop control for Basalt.**
 
-**Version:** 1.0 scope, also current for releases 1.1 (interface refinement) and 1.2 (optimization and fixes)  
+**Version:** 1.0 scope, also current for releases 1.1 (interface refinement) and 1.2 (optimization and fixes, then small additions in 1.2.1)  
 **Date:** 2026-12-14 (final operational-scope review)  
 **Platform:** Windows 11 x64 only; NVIDIA hardware supported by Basalt.  
 **Reference PC:** RTX 5080 (16 GB VRAM), Ryzen 7 9800X3D, 32 GB DDR5; primary gaming PC.  
@@ -18,7 +18,7 @@ Caldera is a small native desktop wrapper around the official, unmodified Basalt
 - Use upstream functionality, standard controls and the simplest reasonable implementation. Show failures and allow manual retry. No elaborate recovery or compatibility layers.
 - Core requirements are selecting an existing Basalt installation, local model selection and profiles, launch/stop/restart and native model load/unload, direct authenticated LAN access, basic status/metrics/logs, rolling telemetry sparklines where native values exist, and both distribution formats. Approved convenience features in later sections should be implemented when straightforward; if unsupported or disproportionately costly, omit them and record the reason. Do not build alternative subsystems to satisfy them.
 
-Deferred until after the first operational release: managed engine installation, dependency provisioning, release/update checks, reinstall/repair, dependency cache cleanup, and installation relocation/cleanup. See §10.
+Deferred until after the first operational release: managed engine installation, dependency provisioning, reinstall/repair, dependency cache cleanup, and installation relocation/cleanup. See §10.
 
 Out of scope: additional inference engines, engine forks, model downloads or online discovery, model conversion or modification, automatic tuning, custom benchmarks, proxy/gateway, embedded browser, coding agents, database, background service, before-login execution, game detection or resource arbitration, version selection, rollback, automatic application updating, custom dependency lockfiles, comprehensive compatibility matrices, enterprise security or recovery infrastructure, and persistent manager telemetry. Also excluded are usage reset, custom usage accounting, custom process-tree telemetry, separate diagnostic collectors, client-side timing instrumentation, raw JSON API testing, temporary keep-loaded overrides, hostname-based endpoints, separate API connection/smoke-test buttons, request history clearing, drag-and-drop, model search, custom keyboard shortcuts (except Ctrl+S to save a profile), dashboard screenshot/freeze, profile comparison, desktop profile shortcuts and performance-snapshot export.
 
@@ -48,7 +48,8 @@ Use standard WinForms layout containers, controls, native theme support and simp
 | Close main window | Minimize to tray |
 | Explicit Exit | Stop managed Basalt and exit |
 | Basalt installation | Existing, user-selected installation; none selected initially |
-| Engine installation/update checks | Not implemented in v1.0 |
+| Engine installation | Not implemented |
+| Check for a new Basalt release | On request; at startup only if enabled (off) |
 | Model library discovery | Startup, folder selection, manual refresh only |
 | GUI-built model loading | Immediate; optional lazy |
 | GUI-built idle unload | 15 minutes; configurable or disabled |
@@ -69,13 +70,13 @@ Optional prevent-sleep uses `SetThreadExecutionState` with `ES_CONTINUOUS | ES_S
 
 ## 3. Existing Basalt installation and launch environment
 
-The initial release assumes the owner has installed and can run official Windows x64 Basalt separately. Prefer the current stable [jesdga95/basalt release](https://github.com/jesdga95/basalt/releases/latest). v0.7.3 is the verified baseline on the original review date, not a pinned version. The app does not query GitHub releases, download engine assets, bundle uv, install Python/CUDA packages, repair dependencies, or manage versions. No installer/updater component in v1.0.
+The initial release assumes the owner has installed and can run official Windows x64 Basalt separately. Prefer the current stable [jesdga95/basalt release](https://github.com/jesdga95/basalt/releases/latest). v0.7.3 is the verified baseline on the original review date, not a pinned version. Apart from the release check under Maintenance, the app makes no internet requests. It does not download engine assets, bundle uv, install Python/CUDA packages, repair dependencies, or manage versions. No installer/updater component in v1.0.
 
 **Select engine:** On first use, choose the existing Basalt executable (`bin\basalt.exe` in the baseline archive). Save its absolute path globally; use its containing release root as the working directory (normally the parent of `bin`). Allow changing the location while stopped, with a working-directory override only if needed for an upstream layout. Check that the executable and working directory exist before launch. No directory import/copy, ownership markers, engine catalog or full installation validator. If the installation moves or is upgraded externally, reselect the executable if necessary. Show the chosen path and, where readily available from native output/metrics, the actual engine version; otherwise show N/A. Do not launch a separate version probe just for this.
 
 **Launch environment:** Inherit the manager's ordinary Windows environment. Use Basalt's own Python environment discovery (e.g., the release-local `.venv` for v0.7.3). A Python override must be an existing executable; it does not install or repair Python. If required by the actual release, provide an optional explicit Python executable using its native `--python` option and optional additional PATH directories for CUDA/runtime DLLs, prepended to the launched child's inherited PATH in the listed order. Use absolute paths; do not modify the manager or system environment. Blank overrides leave upstream defaults intact. No interpreter installer, dependency scanner, automatic DLL search, global PATH edits or driver changes. Prefer the smallest setup that reproduces a known-working manual launch. Report missing runtime or dependency errors as-is; the owner resolves them outside the manager. Document the verified manual setup in the README, including any necessary launch overrides. uv may be used manually by the owner/Claude Code; it is not a runtime dependency of the manager.
 
-**Maintenance:** Open Engine Folder and Open Application Data Folder; show available disk space and installation-folder size on demand only if straightforward. No cache cleanup or deletion of engine files, even when changing the selected installation. Never modify user configuration or model files. Basalt itself may write native files during normal operation. Manual updates to Basalt or the manager are performed outside the app; stop the server first. In-app update checks are deferred with lifecycle management.
+**Maintenance:** Open Engine Folder and Open Application Data Folder; show available disk space and installation-folder size on demand only if straightforward. No cache cleanup or deletion of engine files, even when changing the selected installation. Never modify user configuration or model files. Basalt itself may write native files during normal operation. Manual updates to Basalt or the manager are performed outside the app; stop the server first. **Release check** (since 1.2.1): Settings asks GitHub for the latest stable Basalt release on request, or at startup if the user turned that on, compares version numbers and links to the release page. A newer one also shows beside the installed version while stopped; a failed startup check stays silent. No download, installation or check of Caldera's own releases.
 
 ## 4. Local models and launch profiles
 

@@ -360,3 +360,15 @@ public class ServerTests
         Assert.Empty(log.Since(0).Lines);
     }
 }
+
+public class ReleaseTests
+{
+    [Theory]
+    [InlineData(null, "0.7.3", "0.7.3 installed")]
+    [InlineData("0.7.3", "0.7.3", "0.7.3 is up to date")]
+    [InlineData("0.10.0", "0.9.1", "0.10.0 is available, 0.9.1 installed")] // numbers, not text
+    [InlineData("0.7.3", "0.8.0-dev", "0.8.0-dev is up to date")]
+    [InlineData("0.7.4", null, "The latest release is 0.7.4")]
+    public void A_release_is_compared_by_number(string? latest, string? installed, string text) =>
+        Assert.Equal(text, BasaltRelease.Describe(latest, installed));
+}

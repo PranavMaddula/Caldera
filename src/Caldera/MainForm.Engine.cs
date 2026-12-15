@@ -523,8 +523,9 @@ public sealed partial class MainForm
         _modelBusy = true;
         _opCts = new CancellationTokenSource();
         int session = _session;
-        if (_loadUnload.Focused) ActiveControl = null; // or the keyboard moves on to the profile picker
+        var focused = ActiveControl;
         _loadUnload.Enabled = false;
+        KeepOffPicker(focused);
         var body = System.Text.Json.JsonSerializer.Serialize(new { model = id });
         ApiResult r;
         try { r = await _client.PostAsync(unload ? "/v1/unload" : "/v1/load", body, unload ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(15), _opCts.Token); }
@@ -708,6 +709,7 @@ public sealed partial class MainForm
     void SetState(EngineState state, string text, string detail, double? percent = null)
     {
         bool changed = _state != state;
+        var focused = ActiveControl;
         _state = state;
         _status.Set(state, text, detail, percent);
         Tip(_status, detail); // long errors are shortened on screen
@@ -722,6 +724,7 @@ public sealed partial class MainForm
         _loadUnload.Visible = state is EngineState.Ready or EngineState.Busy or EngineState.Unloaded;
         _loadUnload.Text = state == EngineState.Unloaded ? "Load Model" : "Unload Model";
         _loadUnload.Enabled = !multi && !_modelBusy;
+        KeepOffPicker(focused);
         Tip(_loadUnload, multi ? "Several models are configured: use the Basalt Console" : "Native model load/unload; Stop ends the server");
         _tray.Icon = Ui.AppIcon(state);
         var tip = $"Caldera · {text}";
@@ -734,10 +737,17 @@ public sealed partial class MainForm
         if (changed) UpdatePending();
     }
 
+    /// <summary>When a header button that has the focus is disabled or hidden, Windows gives it to the profile picker, where an arrow key would switch profiles. The current tab takes it instead.</summary>
+    void KeepOffPicker(Control? focused)
+    {
+        if (focused is not null && (focused == _loadUnload || focused == _restart || focused == _startStop) && (ActiveControl != focused || !focused.Enabled || !focused.Visible))
+            ActiveControl = _nav.Current;
+    }
+
     void UpdateHeader()
     {
         if (_state == EngineState.Stopped)
-            SetState(EngineState.Stopped, "Stopped", string.IsNullOrEmpty(_store.Settings.EnginePath) ? "No Basalt installation chosen" : "Basalt" + (BasaltVersion is { } v ? " " + v : ""));
+            SetState(EngineState.Stopped, "Stopped", string.IsNullOrEmpty(_store.Settings.EnginePath) ? "No Basalt installation chosen" : "Basalt" + (BasaltVersion is { } v ? " " + v : "") + (BasaltRelease.IsNewer(BasaltRelease.Latest, BasaltVersion) ? $"  ·  {BasaltRelease.Latest} available" : ""));
         UpdateSetup();
         UpdateActivity();
         UpdateConnection();
@@ -790,8 +800,8 @@ public sealed partial class MainForm
     void OpenSettings()
     {
         var oldLibrary = _store.Settings.LibraryRoot;
-        using var f = new SettingsForm(_store, running: _server.IsRunning);
-        if (f.ShowDialog(this) != DialogResult.OK) return;
+        using var f = new SettingsForm(_store, running: _server.IsRunning, BasaltVersion);
+        if (f.ShowDialog(this) != DialogResult.OK) { UpdateHeader(); return; } // a check there may have found a release
         if (_store.Settings.LibraryRoot != oldLibrary) RefreshModels();
         _ = ReadInstalledVersionAsync();
         DesktopIntegration.KeepAwake(_server.IsRunning && _store.Settings.PreventSleep);

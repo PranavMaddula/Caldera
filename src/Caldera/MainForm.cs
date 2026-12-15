@@ -94,6 +94,14 @@ public sealed partial class MainForm : Form
         UpdateHeader();
         _ = ReadInstalledVersionAsync();
         _ = ReadLanAddressAsync();
+        if (_store.Settings.CheckBasaltUpdates) _ = CheckReleaseAsync();
+    }
+
+    /// <summary>Opt-in. Only a newer release shows, beside the installed version; a failed check is not worth a message.</summary>
+    async Task CheckReleaseAsync()
+    {
+        await BasaltRelease.CheckAsync();
+        if (!IsDisposed) UpdateHeader();
     }
 
     /// <summary>Started minimized: create the window but keep it in the tray until it is opened.</summary>
@@ -179,6 +187,7 @@ public sealed partial class MainForm : Form
         if (view == _metricsView) UpdateMetrics(showing: true); // filled in before it appears
         view.BringToFront();
         Ui.Batch(view, () => view.Visible = true);
+        if (_views.Any(v => v != view && v.ContainsFocus)) ActiveControl = _nav.Current; // or a button on the hidden page still takes Space and Enter
         foreach (var other in _views) if (other != view) other.Visible = false; // after the new one shows, so no empty page in between
         if (view == _logsView) RefreshLogView();
     }
@@ -536,9 +545,14 @@ public sealed partial class MainForm : Form
         if (!ConfirmDiscard()) return;
         var name = Prompt("New Profile", "Profile Name:", UniqueName("New Profile"));
         if (name is null) return;
-        var p = new Profile { Name = name, ModelPath = _editor.ModelPath };
+        AddProfile(new Profile { Name = name, ModelPath = _editor.ModelPath });
+    }
+
+    /// <summary>Saved immediately, so it has a stable ID before its first launch, and opened in the editor.</summary>
+    void AddProfile(Profile p)
+    {
         _store.Profiles.Add(p);
-        _store.SaveProfiles(); // saved immediately so it has a stable ID before its first launch
+        _store.SaveProfiles();
         _editor = p.Clone();
         ReloadProfiles(p.Id);
         OpenProfile(p);
@@ -552,11 +566,7 @@ public sealed partial class MainForm : Form
         var copy = _editor.Clone();
         copy.Id = new Profile().Id;
         copy.Name = name;
-        _store.Profiles.Add(copy);
-        _store.SaveProfiles();
-        _editor = copy.Clone();
-        ReloadProfiles(copy.Id);
-        OpenProfile(copy);
+        AddProfile(copy);
     }
 
     void DuplicateProfile()
@@ -877,7 +887,7 @@ public sealed partial class MainForm : Form
     readonly Label _libraryLabel = Ui.Label("", Theme.Small, Theme.SubtleText);
     int _sortColumn; bool _sortDesc;
 
-    readonly FlatButton _useModel = Ui.Secondary("Use in Profile"), _showModel = Ui.Secondary("Show in Folder"), _changeFolder = Ui.Secondary("Change Folder…");
+    readonly FlatButton _newFromModel = Ui.Secondary("New Profile"), _useModel = Ui.Secondary("Use in Profile"), _showModel = Ui.Secondary("Show in Folder"), _changeFolder = Ui.Secondary("Change Folder…");
 
     Control BuildModelsView()
     {
@@ -896,6 +906,8 @@ public sealed partial class MainForm : Form
         _libraryLabel.Margin = new Padding(0, 2, 0, 0);
         title.Controls.Add(_libraryLabel, 0, 1);
         head.Controls.Add(title, 0, 0);
+        _newFromModel.Click += (_, _) => NewProfileFromModel();
+        _tips.SetToolTip(_newFromModel, "Create a profile with default settings for the selected model, named after it");
         _useModel.Click += (_, _) => UseSelectedModel();
         _tips.SetToolTip(_useModel, "Put the selected model in the profile chosen at the top (or double-click it)");
         _showModel.Click += (_, _) => { if (_modelList.SelectedTag is ModelFile m) Ui.OpenFolderSelecting(m.FullPath); };
@@ -904,10 +916,10 @@ public sealed partial class MainForm : Form
         _tips.SetToolTip(refresh, "Scan the folder again");
         _changeFolder.Click += (_, _) => ChooseLibrary();
         _changeFolder.Margin = Padding.Empty;
-        head.Controls.Add(Ui.Row(_useModel, _showModel, refresh, _changeFolder), 1, 0);
+        head.Controls.Add(Ui.Row(_newFromModel, _useModel, _showModel, refresh, _changeFolder), 1, 0);
         t.Controls.Add(head, 0, 0);
 
-        _modelList.SelectionChanged += (_, _) => _useModel.Enabled = _showModel.Enabled = _modelList.SelectedTag is not null;
+        _modelList.SelectionChanged += (_, _) => _newFromModel.Enabled = _useModel.Enabled = _showModel.Enabled = _modelList.SelectedTag is not null;
         _modelList.ColumnHeaderMouseClick += (_, e) => { _sortDesc = e.ColumnIndex == _sortColumn && !_sortDesc; _sortColumn = e.ColumnIndex; FillModelList(); };
         _modelList.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) UseSelectedModel(); };
         t.Controls.Add(_modelList, 0, 1);
@@ -962,7 +974,15 @@ public sealed partial class MainForm : Form
         _modelList.Rows.Clear();
         foreach (var m in rows) _modelList.AddRow(m, m.RelativePath, ModelLibrary.FormatSize(m.Size), m.Modified.ToString("g"), UsedBy(m));
         foreach (DataGridViewRow r in _modelList.Rows) if ((r.Tag as ModelFile)?.FullPath == selected) r.Selected = true;
-        _useModel.Enabled = _showModel.Enabled = _modelList.SelectedTag is not null;
+        _newFromModel.Enabled = _useModel.Enabled = _showModel.Enabled = _modelList.SelectedTag is not null;
+    }
+
+    void NewProfileFromModel()
+    {
+        if (_modelList.SelectedTag is not ModelFile chosen || !ConfirmDiscard()) return;
+        AddProfile(new Profile { Name = UniqueName(Path.GetFileNameWithoutExtension(chosen.FullPath)), ModelPath = chosen.FullPath });
+        _nav.Select(ProfileTab);
+        Ui.Notice?.Invoke($"Created \"{_editor.Name}\"");
     }
 
     void UseSelectedModel()

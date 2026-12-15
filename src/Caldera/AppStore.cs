@@ -79,6 +79,7 @@ public sealed class Settings
     public bool StartBasaltOnOpen { get; set; }
     public bool StartMinimized { get; set; }
     public bool PreventSleep { get; set; }
+    public bool CheckBasaltUpdates { get; set; }
 }
 
 /// <summary>Exported preferences. Never holds the API key, the engine selection or the launch environment.</summary>

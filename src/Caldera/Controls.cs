@@ -391,6 +391,7 @@ public sealed class NavStrip : FlowLayoutPanel
     public event Action<int>? SelectedChanged;
     public int Selected { get; private set; }
     public int Count => Controls.Count;
+    public FlatButton Current => (FlatButton)Controls[Selected];
 
     public NavStrip(params string[] items)
     {

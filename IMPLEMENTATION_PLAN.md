@@ -157,3 +157,11 @@ No new features. Full read of the code, then measurement of the published builds
 **Not exercised:** trimming a conversation of more than 400,000 characters, the Notepad path, the error message for an unexpected failure and Qwen4-35B-A3B on 1.2.
 
 **1.2.0 packages:** the installer upgraded 1.1.0 in place, refused to run while Caldera was open, and uninstalled cleanly. The portable ZIP ran Gemma 4 12B from a path with spaces: load, chat, stop an answer, unload, load, stop.
+
+## v1.2.1 — small additions
+
+- **New Profile** on the Models tab: creates a profile with default settings for the selected model, named after its file, and opens it. Unsaved edits are asked about first.
+- **Basalt Updates** in Settings: **Check Now**, and an opt-in check at startup (off). It reads the latest release's version from GitHub, sends nothing about the user or the installation, and downloads nothing. Caldera's own releases are not checked, because its repository is private.
+- **Keyboard focus:** after loading or unloading a model nothing had the focus, so the profile picker took it the next time the window was activated, and an arrow key would switch profiles. The current tab now takes it. The same goes for leaving a page through one of its own buttons, such as **Use in Profile**: the hidden button kept the focus and still reacted to Space and Enter. Both reproduced first.
+
+**Exercised:** 35 unit tests. Mock engine: new profiles (also a second one for the same model, and with unsaved edits saved or cancelled), focus on start, restart and stop, and the release check against a local stand-in for a newer release and for no connection. The real GitHub answer (0.7.3, up to date). Gemma 4 12B: focus on unload and load. Every page in both themes at 1000×640, Settings while running, an 80-character model name. Start time, memory and CPU are the same as 1.2.0.

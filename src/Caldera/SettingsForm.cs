@@ -16,14 +16,19 @@ public sealed class SettingsForm : Form
     readonly DropDown _appearance = new() { Width = 160, MinimumSize = new Size(160, 0), AccessibleName = "Appearance" };
 
     readonly ToggleSwitch _withWindows = Check("Start Caldera when I sign in to Windows"), _minimized = Check("Start minimized to the notification area"),
-        _autoBasalt = Check("Start Basalt when Caldera opens, using the last selected profile"), _awake = Check("Keep the PC awake while Basalt is running");
+        _autoBasalt = Check("Start Basalt when Caldera opens, using the last selected profile"), _awake = Check("Keep the PC awake while Basalt is running"),
+        _checkUpdates = Check("Check for a new Basalt release when Caldera opens");
+    readonly Label _release = Ui.Label("");
+    readonly FlatButton _checkNow = Ui.Secondary("Check Now"), _viewRelease = Ui.Link("View Release", () => Ui.Open(BasaltRelease.Page));
+    readonly string? _installed;
 
     static ToggleSwitch Check(string text) => new(text, text);
 
-    public SettingsForm(AppStore store, bool running)
+    public SettingsForm(AppStore store, bool running, string? installedVersion)
     {
         _store = store;
         _running = running;
+        _installed = installedVersion;
         Text = "Settings";
         Ui.Prepare(this);
         FormClosed += (_, _) => _tips.Dispose();
@@ -50,6 +55,7 @@ public sealed class SettingsForm : Form
         _minimized.Checked = s.StartMinimized;
         _autoBasalt.Checked = s.StartBasaltOnOpen;
         _awake.Checked = s.PreventSleep;
+        _checkUpdates.Checked = s.CheckBasaltUpdates;
 
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(20, 16, 20, 8), BackColor = Theme.Window };
         var stack = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, BackColor = Theme.Window };
@@ -72,6 +78,25 @@ public sealed class SettingsForm : Form
             hint.MaximumSize = new Size(600, 0);
             Wide(g, hint);
         }, lockedWhileRunning: true));
+
+        stack.Controls.Add(Section("Basalt Updates", g =>
+        {
+            _checkNow.Click += async (_, _) => await CheckReleaseAsync();
+            _checkNow.Margin = Padding.Empty;
+            _release.Margin = new Padding(0, 2, 12, 2); // level with the link
+            _viewRelease.Margin = Padding.Empty;
+            var row = Ui.Grid(2, 100);
+            row.Dock = DockStyle.Fill;
+            var text = Ui.Row(_release, _viewRelease);
+            text.Anchor = AnchorStyles.Left;
+            row.Controls.Add(text, 0, 0);
+            row.Controls.Add(_checkNow, 1, 0);
+            const string tip = "Asks GitHub for the newest Basalt release. Nothing is downloaded or installed.";
+            Field(g, "Release", row, tip);
+            _tips.SetToolTip(_checkNow, tip);
+            Wide(g, _checkUpdates);
+            ShowRelease();
+        }, lockedWhileRunning: false));
 
         stack.Controls.Add(Section("Network and API Key", g =>
         {
@@ -134,6 +159,28 @@ public sealed class SettingsForm : Form
             Height = Math.Min(all, Screen.FromControl(this).WorkingArea.Height - LogicalToDeviceUnits(40));
             CenterToParent();
         };
+    }
+
+    void ShowRelease(string? problem = null)
+    {
+        _release.Text = problem ?? BasaltRelease.Describe(BasaltRelease.Latest, _installed);
+        _release.ForeColor = problem is null ? Theme.Text : Theme.Bad;
+        _viewRelease.Visible = problem is null && BasaltRelease.Latest is not null && (_installed is null || BasaltRelease.IsNewer(BasaltRelease.Latest, _installed));
+    }
+
+    bool _checking; // the button stays enabled: disabling it would hand the keyboard to the switch below
+
+    async Task CheckReleaseAsync()
+    {
+        if (_checking) return;
+        _checking = true;
+        _release.Text = "Checking…";
+        _release.ForeColor = Theme.SubtleText;
+        _viewRelease.Visible = false;
+        var problem = await BasaltRelease.CheckAsync();
+        if (IsDisposed) return;
+        _checking = false;
+        ShowRelease(problem);
     }
 
     Card Section(string title, Action<TableLayoutPanel> build, bool lockedWhileRunning)
@@ -242,6 +289,7 @@ public sealed class SettingsForm : Form
         s.StartMinimized = _minimized.Checked;
         s.StartBasaltOnOpen = _autoBasalt.Checked;
         s.PreventSleep = _awake.Checked;
+        s.CheckBasaltUpdates = _checkUpdates.Checked;
         _store.SaveSettings();
         try { if (_withWindows.Checked || DesktopIntegration.StartsWithWindows) DesktopIntegration.SetStartWithWindows(_withWindows.Checked); } // also when already on: this copy may be in a new folder
         catch (Exception e) { Ui.Tell(this, "Startup Not Changed", $"The Startup shortcut could not be changed.\n\n{e.Message}"); }
