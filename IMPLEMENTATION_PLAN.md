@@ -155,3 +155,5 @@ No new features. Full read of the code, then measurement of the published builds
 **Exercised:** 30 unit tests. Gemma 4 12B: stop while starting, chat, stop an answer, unload, stop during a load, reload, restart, VRAM released each time. Mock engine: the fixes above, nine instant exits in a row, all pages in the light theme at 1240×820 and 1000×640, Settings, compact monitor.
 
 **Not exercised:** trimming a conversation of more than 400,000 characters, the Notepad path, the error message for an unexpected failure and Qwen4-35B-A3B on 1.2.
+
+**1.2.0 packages:** the installer upgraded 1.1.0 in place, refused to run while Caldera was open, and uninstalled cleanly. The portable ZIP ran Gemma 4 12B from a path with spaces: load, chat, stop an answer, unload, load, stop.
