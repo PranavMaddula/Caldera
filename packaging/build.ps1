@@ -17,7 +17,13 @@ if (Test-Path $app) { Remove-Item $app -Recurse -Force }
 if ($LASTEXITCODE -ne 0) { throw "Publish failed." }
 
 # Notices: Caldera is GPL-3.0; the folder also redistributes the .NET runtime (MIT and third-party notices).
-Copy-Item (Join-Path $repo "LICENSE"), (Join-Path $repo "README.md"), (Join-Path $repo "THIRD-PARTY-NOTICES.md") $app
+Copy-Item (Join-Path $repo "LICENSE"), (Join-Path $repo "THIRD-PARTY-NOTICES.md") $app
+# The packaged README has no repository around it, so its images and links to other pages point to GitHub.
+$github = "PranavMaddula/Caldera"
+$readme = [IO.File]::ReadAllText((Join-Path $repo "README.md"))
+$readme = $readme -replace '(?<=[("])docs/images/', "https://raw.githubusercontent.com/$github/v$version/docs/images/"
+$readme = $readme -replace '(?<=[("])(CHANGELOG|CONTRIBUTING)\.md', "https://github.com/$github/blob/v$version/`$1.md"
+[IO.File]::WriteAllText((Join-Path $app "README.md"), $readme)
 $dotnetRoot = Split-Path (Get-Command $dotnet).Source -Parent
 New-Item -ItemType Directory -Force "$app\licenses" | Out-Null
 Copy-Item "$dotnetRoot\LICENSE.txt" "$app\licenses\dotnet-LICENSE.txt"

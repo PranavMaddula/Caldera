@@ -2,6 +2,14 @@
 
 Downloads and checksums for each version are on the [Releases](https://github.com/PranavMaddula/Caldera/releases) page.
 
+## [1.2.3] - 2026-12-15
+
+The app works the same as 1.2.2.
+
+### Changed
+
+- The downloads include the new README, with screenshots, client setup and troubleshooting.
+
 ## [1.2.2] - 2026-12-15
 
 ### Added
@@ -77,6 +85,7 @@ Downloads and checksums for each version are on the [Releases](https://github.co
 
 First release: launch profiles, start and stop, live metrics, chat, logs, notification area controls, a compact monitor, and installer and portable packages.
 
+[1.2.3]: https://github.com/PranavMaddula/Caldera/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/PranavMaddula/Caldera/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/PranavMaddula/Caldera/compare/v1.2...v1.2.1
 [1.2]: https://github.com/PranavMaddula/Caldera/compare/v1.1...v1.2
