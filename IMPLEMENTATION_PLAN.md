@@ -80,7 +80,7 @@ Update checkboxes as work is actually completed. Add a short dated note here onl
 **Not tested:**
 - LAN access from another device, and Windows Firewall behavior.
 - Display scaling other than this PC's current setting.
-- `Qwen4-35B-A3B` (32 GiB): not loaded, so as not to overload the PC; only its reasoning levels were read, with the model unloaded. The expert and SSD-spill rows in Metrics therefore have not been seen with real values.
+- SSD spill in Metrics has not been seen with a real value: `Qwen4-35B-A3B` (32 GiB) fitted in VRAM and RAM when it was run with 1.1.0 (see v1.1).
 - An actual Windows sign-in with the Startup shortcut, and whether the PC really stays awake with that option on.
 - Export/Import Preferences through the file dialogs (the logic has unit tests).
 
@@ -123,5 +123,7 @@ No new features; the scope of SPEC.md is unchanged.
 **Exercised:** both themes at 1240×820 and 1000×640; first run; occupied port; invalid values; close to the notification area; a real Gemma 4 12B run (load, stream, stop, scroll back while streaming, unload, stop, VRAM released). 150% scaling was emulated in a scratch copy, because this PC runs at 100%.
 
 **1.1.0 packages:** the installer upgraded 1.0.0 in place, refused to run while Caldera was open, and uninstalled cleanly. The portable ZIP ran Gemma 4 12B from a path with spaces: load, chat, stop an answer, unload, reload, stop.
+
+**Qwen4-35B-A3B NVFP4 (32 GiB) on 1.1.0, RTX 5080 with 32 GB RAM, 2026-12-14:** int8 KV, 8K and 32K context, N-gram table on SSD. Load (25 s the first time, about 12 s or less after), chat with and without reasoning (243 to 326 t/s), stop an answer, unload, reload, restart, lazy load, idle unload and stop all worked, and VRAM was released each time. Metrics showed 6,218 of 10,240 experts in VRAM and no SSD spill. Windows grew the page file by up to about 9 GiB on its own, and free commit fell as low as 0.06 GiB for a moment, so a small fixed page file may stop this model from loading. Long prompts, images and the RAM choice for the N-gram table were not run.
 
 **Not tested:** real display scaling or mixed-scale monitors. The open items listed under v1.0 still apply.

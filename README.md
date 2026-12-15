@@ -7,7 +7,7 @@ A small native Windows desktop application for launching, configuring and monito
 **Caldera is the control panel. Basalt is the inference engine. Clients connect directly to Basalt.**
 
 > [!NOTE]
-> **Status: 1.1.0.** Download the installer or the portable ZIP from [Releases](https://github.com/PranavMaddula/Caldera/releases/latest). It has been exercised on one Windows 11 PC (RTX 5080) with Basalt v0.7.3, running inference with one real model (Gemma 4 12B). Access from another LAN device has not been tested, and display scaling above 100% only by emulation at 150%.
+> **Status: 1.1.0.** Download the installer or the portable ZIP from [Releases](https://github.com/PranavMaddula/Caldera/releases/latest). It has been exercised on one Windows 11 PC (RTX 5080) with Basalt v0.7.3, running inference with two real models (Gemma 4 12B and Qwen4-35B-A3B). Access from another LAN device has not been tested, and display scaling above 100% only by emulation at 150%.
 
 [Why](#why-this-project) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Getting started](#getting-started) · [Security and limitations](#security-and-limitations) · [Roadmap](#roadmap) · [Documentation](#documentation)
 
