@@ -62,7 +62,7 @@ public sealed partial class MainForm : Form
 
     readonly TextBox _jsonPath = new() { ReadOnly = true, PlaceholderText = "No file chosen", Dock = DockStyle.Fill, AccessibleName = "Native Config File" };
 
-    const int ProfileTab = 3, ModelsTab = 4;
+    const int ChatTab = 2, ProfileTab = 3, ModelsTab = 4;
     NavStrip _nav = null!;
     readonly Panel _content = new() { Dock = DockStyle.Fill };
     Control _overview = null!, _profileView = null!, _metricsView = null!, _modelsView = null!, _logsView = null!;
@@ -131,9 +131,10 @@ public sealed partial class MainForm : Form
             Ui.Tell(this, "Caldera", err);
     }
 
-    /// <summary>Ctrl+S on the Profile page does what its Save button does.</summary>
+    /// <summary>Ctrl+S on the Profile page does what its Save button does; Esc on the Chat page stops the answer.</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keys)
     {
+        if (keys == Keys.Escape && _nav.Selected == ChatTab && _chat.StopByKey()) return true;
         if (keys != (Keys.Control | Keys.S) || _nav.Selected != ProfileTab) return base.ProcessCmdKey(ref msg, keys);
         if (_saveProfile.Enabled) SaveProfile();
         return true;
@@ -516,6 +517,7 @@ public sealed partial class MainForm : Form
         _editor = p.Clone();
         ShowPicked(); // saving the previous profile's edits first had put the picker back on it
         LoadEditor();
+        if (_store.Settings.LastProfileId == p.Id) return;
         _store.Settings.LastProfileId = p.Id;
         _store.SaveSettings();
     }
@@ -767,7 +769,7 @@ public sealed partial class MainForm : Form
         {
             var s = t.Text.Trim();
             if (s.Length == 0) { t.ForeColor = Theme.Text; return null; }
-            if (double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)) { t.ForeColor = Theme.Text; return v; }
+            if (double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && double.IsFinite(v)) { t.ForeColor = Theme.Text; return v; }
             t.ForeColor = Theme.Bad; errors.Add($"{t.AccessibleName}: enter a number or leave it blank.");
             return null;
         }

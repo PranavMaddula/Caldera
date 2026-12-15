@@ -59,16 +59,16 @@ public sealed class BasaltClient : IDisposable
 
     /// <summary>
     /// The levels that really differ, lowest first. Basalt accepts aliases (Qwen4 runs medium as high), so this asks it to render
-    /// a prompt for each level, without generating or loading the model. If it cannot, all reported levels are returned.
+    /// a prompt for each level, without generating or loading the model. Null if it cannot.
     /// </summary>
-    public async Task<List<string>> DistinctEffortsAsync(string model, IReadOnlyList<string> reported, CancellationToken ct)
+    public async Task<List<string>?> DistinctEffortsAsync(string model, IReadOnlyList<string> reported, CancellationToken ct)
     {
         var rendered = new List<(string, string)>();
         foreach (var effort in reported.Count > 1 ? reported : [])
         {
             var body = new JsonObject { ["model"] = model, ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "Hi" }), ["reasoning_effort"] = effort };
             var r = await PostAsync("/apply-template", body.ToJsonString(), TimeSpan.FromSeconds(5), ct);
-            if (!r.Ok || J.Str(r.Body, "prompt") is not { } prompt) return reported.Reverse().ToList();
+            if (!r.Ok || J.Str(r.Body, "prompt") is not { } prompt) return null;
             rendered.Add((effort, prompt));
         }
         return rendered.Count == 0 ? [.. reported] : Distinct(rendered);

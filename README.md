@@ -7,7 +7,7 @@ A small native Windows desktop application for launching, configuring and monito
 **Caldera is the control panel. Basalt is the inference engine. Clients connect directly to Basalt.**
 
 > [!NOTE]
-> **Status: 1.2.1.** Download the installer or the portable ZIP from [Releases](https://github.com/PranavMaddula/Caldera/releases/latest). It has been exercised on one Windows 11 PC (RTX 5080) with Basalt v0.7.3, running inference with two real models (Gemma 4 12B and Qwen4-35B-A3B). Access from another LAN device has not been tested, and display scaling above 100% only by emulation at 150%.
+> **Status: 1.2.2.** Download the installer or the portable ZIP from [Releases](https://github.com/PranavMaddula/Caldera/releases/latest). It has been exercised on one Windows 11 PC (RTX 5080) with Basalt v0.7.3, running inference with two real models (Gemma 4 12B and Qwen4-35B-A3B). Access from another LAN device has not been tested, and display scaling above 100% only by emulation at 150%.
 
 [Why](#why-this-project) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Getting started](#getting-started) · [Security and limitations](#security-and-limitations) · [Roadmap](#roadmap) · [Documentation](#documentation)
 
@@ -121,7 +121,7 @@ Neither Caldera nor Basalt starts automatically by default. Caldera stops only i
 
 ## Roadmap
 
-Phases 1 to 3 are implemented, apart from the open checks listed in the implementation plan. Version 1.1 refined the interface without adding scope. Version 1.2 made it faster and lighter, and fixed several bugs. Version 1.2.1 added a check for new Basalt releases and one-click profiles from the Models tab.
+Phases 1 to 3 are implemented, apart from the open checks listed in the implementation plan. Version 1.1 refined the interface without adding scope. Version 1.2 made it faster and lighter, and fixed several bugs. Version 1.2.1 added a check for new Basalt releases and one-click profiles from the Models tab. Version 1.2.2 fixes problems found in a code review.
 
 | Phase | Focus |
 | --- | --- |

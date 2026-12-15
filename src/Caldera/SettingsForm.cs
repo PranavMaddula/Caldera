@@ -264,6 +264,8 @@ public sealed class SettingsForm : Form
             if (exe.Length > 0 && !File.Exists(exe)) problems.Add($"The executable does not exist:\n{exe}");
             if (exe.Length > 0 && !Path.IsPathFullyQualified(exe)) problems.Add("Use an absolute path for the executable.");
             if (work.Length > 0 && !Directory.Exists(work)) problems.Add($"The working directory does not exist:\n{work}");
+            if (work.Length > 0 && !Path.IsPathFullyQualified(work)) problems.Add("Use an absolute path for the working directory.");
+            if (py.Length > 0 && !Path.IsPathFullyQualified(py)) problems.Add("Use an absolute path for the Python executable.");
             if (py.Length > 0 && !File.Exists(py)) problems.Add($"The Python executable does not exist:\n{py}");
             foreach (var p in paths)
                 if (!Path.IsPathFullyQualified(p) || !Directory.Exists(p)) problems.Add($"PATH entry is not an existing absolute folder:\n{p}");

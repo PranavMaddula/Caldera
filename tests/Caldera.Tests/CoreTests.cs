@@ -267,6 +267,7 @@ public class BackupTests
     [Theory]
     [InlineData("{}")]
     [InlineData("{\"CalderaBackup\":1,\"Settings\":{},\"Profiles\":[]}")]
+    [InlineData("{\"CalderaBackup\":1,\"Settings\":{},\"Profiles\":[null]}")]
     [InlineData("nonsense")]
     public void Import_rejects_other_files_without_changing_anything(string text)
     {
@@ -336,13 +337,53 @@ public class ServerTests
             }
         }
         finally { File.Delete(config); }
+    }
 
-        static int FreePort()
+    static int FreePort()
+    {
+        using var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        l.Start();
+        return ((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+    }
+
+    /// <summary>A child that outlives a crashed process holds its output open, so the exit is reported late.</summary>
+    [Fact]
+    public async Task Late_exit_of_a_replaced_process_is_not_reported_for_the_new_one()
+    {
+        var dir = Directory.CreateTempSubdirectory("caldera-").FullName;
+        var exe = Path.Combine(dir, "engine.cmd");
+        string crash = Path.Combine(dir, "crash.json"), stay = Path.Combine(dir, "stay.json");
+        File.WriteAllText(exe, "@if \"%~n3\"==\"crash\" (start /b ping -n 5 127.0.0.1 & exit 3)\r\n@ping -n 30 127.0.0.1\r\n");
+        File.WriteAllText(crash, "{}");
+        File.WriteAllText(stay, "{}");
+        NativeConfig.Launch Launch(string config) => new(exe, dir, config, null, [], FreePort(), "k", false);
+        var server = new BasaltServer();
+        int unexpected = 0;
+        server.Exited += (_, u) => { if (u) Interlocked.Increment(ref unexpected); };
+        try
         {
-            using var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-            l.Start();
-            return ((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+            server.Start(Launch(crash));
+            while (server.IsRunning) await Task.Delay(5);
+            server.Start(Launch(stay));
+            await Task.Delay(3000);
+            Assert.Equal(0, unexpected);
+            Assert.Null(server.ExitCode);
+            Assert.True(server.IsRunning);
+            Assert.Equal(stay, server.Active!.ConfigPath);
         }
+        finally
+        {
+            await server.StopAsync();
+            await Task.Delay(2000); // the first run's ping ends by itself
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task Efforts_are_unknown_when_basalt_does_not_answer()
+    {
+        using var client = new BasaltClient(FreePort(), "k");
+        Assert.Null(await client.DistinctEffortsAsync("m", ["high", "low"], CancellationToken.None));
     }
 
     [Fact]

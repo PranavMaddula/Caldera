@@ -109,7 +109,6 @@ public sealed class ChatView : Card
         _input.SizeChanged += (_, _) => FitInput();
         _input.KeyDown += async (_, e) =>
         {
-            if (e.KeyCode == Keys.Escape && _cts is not null) { e.SuppressKeyPress = true; _cts.Cancel(); }
             if (e.KeyCode != Keys.Enter || e.Shift) return;
             e.SuppressKeyPress = true;
             if (_cts is null && _send.Enabled) await SendAsync();
@@ -172,6 +171,14 @@ public sealed class ChatView : Card
 
     public void Cancel() => _cts?.Cancel();
 
+    /// <summary>Stops a running answer. False when there is none, or when the key is for the open list of levels.</summary>
+    public bool StopByKey()
+    {
+        if (_cts is null || _effort.DroppedDown) return false;
+        _cts.Cancel();
+        return true;
+    }
+
     bool? _anyShown;
 
     void UpdateButtons()
@@ -230,7 +237,7 @@ public sealed class ChatView : Card
         string ts = _temp.Text.Trim(), ms = _max.Text.Trim();
         if (ts.Length > 0)
         {
-            if (!double.TryParse(ts, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) { Info("Temperature must be a number, such as 0.7.", bad: true); return false; }
+            if (!double.TryParse(ts, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) || !double.IsFinite(d)) { Info("Temperature must be a number, such as 0.7.", bad: true); return false; }
             temperature = d;
         }
         if (ms.Length > 0)
@@ -249,7 +256,8 @@ public sealed class ChatView : Card
         var body = new JsonObject { ["model"] = _model, ["messages"] = messages, ["stream"] = true, ["stream_options"] = new JsonObject { ["include_usage"] = true } };
         if (temperature is { } tv) body["temperature"] = tv;
         if (maxTokens is { } mv) body["max_tokens"] = mv;
-        if (_effort.Value is { } effort) body["reasoning_effort"] = effort;
+        if (_effort.Enabled && _effort.Value is { } effort) // off: this model has no levels, or they are not known yet
+            body["reasoning_effort"] = effort;
 
         var cts = _cts = new CancellationTokenSource();
         Info(_loaded ? "Waiting for the first token…" : "Loading the model…");
@@ -260,6 +268,7 @@ public sealed class ChatView : Card
         JsonNode? usage = null, timings = null;
         string? finish = null, error = null;
         bool? inReasoning = null; // null until the first piece arrives
+        bool current;
         var sinceFlush = Stopwatch.StartNew();
 
         void Flush()
@@ -299,9 +308,14 @@ public sealed class ChatView : Card
             }, cts.Token);
         }
         catch (OperationCanceledException) { finish = "cancelled"; }
+        finally
+        {
+            current = cts == _cts;
+            if (current) _cts = null;
+            cts.Dispose();
+        }
 
-        if (cts != _cts || IsDisposed) return; // cleared or relaunched meanwhile
-        _cts = null;
+        if (!current || IsDisposed) return; // cleared or relaunched meanwhile
         if (content.Length > 0 || reasoning.Length > 0)
         {
             Flush();

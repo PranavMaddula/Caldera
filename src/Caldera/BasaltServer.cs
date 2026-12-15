@@ -101,7 +101,11 @@ public sealed class BasaltServer
             p.WaitForExitAsync().Wait(2000); // the last output; a surviving child process can hold the pipe open, so not forever
         }
         catch (Exception e) when (e is InvalidOperationException or AggregateException) { } // StopAsync was done first
-        ExitCode = code;
+        lock (_gate)
+        {
+            if (_proc is not null && !ReferenceEquals(p, _proc)) return; // a newer process started while the last output was read
+            ExitCode = code;
+        }
         Log.Add($"--- Basalt exited with code {code}{(unexpected ? "" : " (stopped)")} ---", false);
         if (unexpected && Explain(code) is { } why) Log.SetLastError(why);
         Exited?.Invoke(code, unexpected);
@@ -120,7 +124,7 @@ public sealed class BasaltServer
         try { await p.WaitForExitAsync(cts.Token); }
         catch (OperationCanceledException)
         {
-            Log.SetLastError("Basalt did not exit after Stop. End it manually in Task Manager (basalt.exe and its python.exe children) before starting again.");
+            if (ReferenceEquals(p, _proc)) Log.SetLastError("Basalt did not exit after Stop. End it manually in Task Manager (basalt.exe and its python.exe children) before starting again.");
             return false;
         }
         catch (InvalidOperationException) { } // another stop was done first

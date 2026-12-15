@@ -188,9 +188,10 @@ public sealed class AppStore
     public void ImportBackup(string json)
     {
         var b = JsonSerializer.Deserialize<Backup>(json, Json);
-        if (b is not { CalderaBackup: 1, Settings: { } s, Profiles: { Count: > 0 } profiles }) throw new JsonException("This is not a Caldera preferences file.");
-        if (s.Port is < 1 or > 65535) throw new JsonException($"The port {s.Port} is not valid.");
+        if (b is not { CalderaBackup: 1, Settings: { } s, Profiles: { } profiles }) throw new JsonException("This is not a Caldera preferences file.");
         Repair(profiles);
+        if (profiles.Count == 0) throw new JsonException("The file has no profiles.");
+        if (s.Port is < 1 or > 65535) throw new JsonException($"The port {s.Port} is not valid.");
         s.EnginePath = Settings.EnginePath;
         s.WorkingDirOverride = Settings.WorkingDirOverride;
         s.PythonPath = Settings.PythonPath;

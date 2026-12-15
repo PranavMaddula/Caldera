@@ -185,6 +185,8 @@ public sealed partial class MainForm
     /// <summary>Tray command and "Start Basalt when Caldera opens": the last selected profile, with its saved values.</summary>
     async Task StartLastSavedAsync()
     {
-        if ((_store.Profiles.FirstOrDefault(x => x.Id == _store.Settings.LastProfileId) ?? _store.Profiles.FirstOrDefault()) is { } p) await TrayLaunch(p);
+        if (LastSaved() is { } p) await TrayLaunch(p);
     }
+
+    Profile? LastSaved() => _store.Profiles.FirstOrDefault(x => x.Id == _store.Settings.LastProfileId) ?? _store.Profiles.FirstOrDefault();
 }

@@ -240,16 +240,16 @@ public sealed partial class MainForm
         $"Model:               {ModelForExamples()}\r\nAPI key:             {_store.GetOrCreateApiKey()}\r\n";
 
     string CurlExample() =>
-        $"curl {LanBase()}/chat/completions -H \"Authorization: Bearer {_store.GetOrCreateApiKey()}\" -H \"Content-Type: application/json\" " +
+        $"curl {LanBase()}/chat/completions -H \"Authorization: Bearer {_store.GetOrCreateApiKey().Replace("\"", "\\\"")}\" -H \"Content-Type: application/json\" " +
         $"-d \"{{\\\"model\\\":\\\"{ModelForExamples()}\\\",\\\"messages\\\":[{{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"Hello\\\"}}],\\\"max_tokens\\\":64}}\"";
 
     string PowerShellExample() =>
-        $"$headers = @{{ Authorization = 'Bearer {_store.GetOrCreateApiKey()}' }}\r\n" +
+        $"$headers = @{{ Authorization = 'Bearer {_store.GetOrCreateApiKey().Replace("'", "''")}' }}\r\n" +
         $"$body = @{{ model = '{ModelForExamples().Replace("'", "''")}'; messages = @(@{{ role = 'user'; content = 'Hello' }}); max_tokens = 64 }} | ConvertTo-Json -Depth 4\r\n" +
         $"(Invoke-RestMethod -Uri '{LanBase()}/chat/completions' -Method Post -Headers $headers -ContentType 'application/json' -Body $body).choices[0].message";
 
     string EnvVars(string urlName, string url, string keyName) =>
-        $"$env:{urlName} = '{url}'\r\n$env:{keyName} = '{_store.GetOrCreateApiKey()}'";
+        $"$env:{urlName} = '{url}'\r\n$env:{keyName} = '{_store.GetOrCreateApiKey().Replace("'", "''")}'";
 
     /// <summary>May read the key file, so it runs on changes and not with every poll.</summary>
     void UpdateConnection()
@@ -495,6 +495,7 @@ public sealed partial class MainForm
     {
         if (!unexpected) return;
         if (_lifecycleBusy) { _earlyExit = code; return; } // StartAsync comes back to it
+        if (_server.IsRunning) return; // a late report about a process that has been replaced
         _session++;
         _pollCts?.Cancel();
         _opCts?.Cancel();
@@ -502,6 +503,7 @@ public sealed partial class MainForm
         _ = _server.StopAsync(); // releases the handle; the process has already exited
         _activeProfileId = null; _activeSignature = null;
         var why = _server.Log.LastError ?? $"Basalt exited with code {code}.";
+        if (_server.Log.LastError is null) _server.Log.SetLastError("Basalt stopped unexpectedly."); // Logs shows it after the exit code
         SetState(EngineState.Error, "Basalt Exited", why);
         ClearDashboard();
         UpdateHeader();
@@ -637,13 +639,15 @@ public sealed partial class MainForm
     /// <summary>Once per run: finds the model's real reasoning levels and remembers them for the Profile tab, which is used while stopped.</summary>
     async Task ReadEffortsAsync(string model, IReadOnlyList<string> reported, int session)
     {
-        List<string> levels;
+        List<string>? levels;
         try { levels = await _client!.DistinctEffortsAsync(model, reported, _pollCts!.Token); }
         catch (OperationCanceledException) { return; }
         if (session != _session) return;
+        var old = _activeModelPath is { } known ? _store.Settings.ModelEfforts.GetValueOrDefault(known) : null;
+        levels ??= old ?? [.. reported.Reverse()]; // a failed check does not replace what an earlier run found
         _efforts = levels; // the chat picks them up with the next poll
         if (_mock || _activeModelPath is not { } path) return; // the mock engine does not look at the model
-        if (_store.Settings.ModelEfforts.TryGetValue(path, out var old) && old.SequenceEqual(levels)) return;
+        if (old is not null && old.SequenceEqual(levels)) return;
         _store.Settings.ModelEfforts[path] = levels;
         _store.SaveSettings();
         if (path.Equals(_editor.ModelPath, StringComparison.OrdinalIgnoreCase)) ShowProfileEfforts(path);
@@ -698,7 +702,7 @@ public sealed partial class MainForm
         _compact?.CopyTiles(_tGpu, _tVram, _tRam, _tGen);
         UpdateActivity();
         UpdateMetrics();
-        if (_modelId.Text != s.ModelId) UpdateConnection();
+        if (s.ModelId is not null && _modelId.Text != s.ModelId) UpdateConnection();
     }
 
     // ───────────────────────────── State & header ─────────────────────────────
@@ -819,12 +823,22 @@ public sealed partial class MainForm
         _trayFavorites = new ToolStripMenuItem("Favorites");
         _trayStop = new ToolStripMenuItem("Stop Basalt", null, async (_, _) => await StopAsync()) { Enabled = false };
         menu.Items.AddRange([_trayStart, _trayFavorites, _trayStop, new ToolStripSeparator()]);
-        menu.Items.Add("Open Basalt Console", null, (_, _) => OpenConsole("/"));
+        var console = menu.Items.Add("Open Basalt Console", null, (_, _) => OpenConsole("/"));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Stop Basalt and Exit", null, async (_, _) => await ExitAsync());
+        menu.Opening += (_, _) =>
+        {
+            // Settings and questions are answered for the state they were opened in, so nothing starts behind them.
+            _trayStart.Enabled = _trayFavorites.Enabled = !Application.OpenForms.Cast<Form>().Any(f => f.Modal);
+            _trayStart.Text = LastSaved() is { } p ? $"Start \"{MenuText(p.Name)}\"" : "Start Last Saved Profile";
+            console.Enabled = _server.IsRunning;
+        };
         _tray = new NotifyIcon { Icon = Ui.AppIcon(EngineState.Stopped), Text = "Caldera", ContextMenuStrip = menu, Visible = true };
         _tray.DoubleClick += (_, _) => ShowFromTray();
     }
+
+    /// <summary>A single &amp; in a menu would underline the next letter instead.</summary>
+    static string MenuText(string name) => name.Replace("&", "&&");
 
     void RebuildTrayFavorites()
     {
@@ -832,7 +846,7 @@ public sealed partial class MainForm
         foreach (var p in _store.Profiles.Where(p => p.Favorite).OrderBy(p => p.Name))
         {
             var id = p.Id;
-            _trayFavorites.DropDownItems.Add(p.Name, null, async (_, _) => { if (_store.Profiles.FirstOrDefault(x => x.Id == id) is { } fp) await TrayLaunch(fp); });
+            _trayFavorites.DropDownItems.Add(MenuText(p.Name), null, async (_, _) => { if (_store.Profiles.FirstOrDefault(x => x.Id == id) is { } fp) await TrayLaunch(fp); });
         }
         _trayFavorites.Visible = _trayFavorites.DropDownItems.Count > 0;
     }

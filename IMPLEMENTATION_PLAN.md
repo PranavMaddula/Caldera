@@ -167,3 +167,21 @@ No new features. Full read of the code, then measurement of the published builds
 **Exercised:** 35 unit tests. Mock engine: new profiles (also a second one for the same model, and with unsaved edits saved or cancelled), focus on start, restart and stop, and the release check against a local stand-in for a newer release and for no connection. The real GitHub answer (0.7.3, up to date). Gemma 4 12B: focus on unload and load. Every page in both themes at 1000×640, Settings while running, an 80-character model name. Start time, memory and CPU are the same as 1.2.0.
 
 **1.2.1 packages:** the installer upgraded 1.2.0 in place, refused to run while Caldera was open, and uninstalled cleanly. The portable ZIP ran Gemma 4 12B from a path with spaces: load, chat, stop an answer, unload, load, stop.
+
+## v1.2.2 — fixes from a code review
+
+An outside review (issue #1) was checked against the code and the spec before anything was changed.
+
+- **Crash, then a quick restart:** a child that outlives a crashed `basalt.exe` delays the report of its exit by up to 2 s. If a new process was already running, Caldera took the report for that one and stopped it. Reproduced first; a unit test covers it.
+- **Numbers:** `NaN`, `Infinity` and values too large for a number are refused in Resident Budget and Chat's Temperature. In Chat they had left the button on **Stop**.
+- **Reasoning levels:** Chat sends a level only while the running model offers levels. A failed check no longer replaces the levels saved by an earlier run.
+- **Logs** show the exit code and **Copy Last Error** for every unexpected exit, also when Basalt printed no error.
+- **Settings and import:** the working directory and the Python override must be absolute paths; an import without a usable profile is refused; copied examples work with quotes in a custom API key.
+- **Tray:** the Start item names its profile. Nothing can be started while Settings or a question is open, and the console item is off while Basalt is stopped.
+- **Chat:** Esc stops the answer from anywhere on the page.
+
+**Not changed:** table heights at more than 100% scaling are not scaled twice (checked with an emulated 150%); Basalt's request IDs are always text; no further handling of crashed processes, as SPEC.md §5 rules it out.
+
+**Exercised:** 38 unit tests. They cover the restart race, the import and a failed level check. Mock engine: numbers, Logs after an unexpected exit, Settings paths, copied examples, tray menu, with no unexpected errors. Gemma 4 12B: load, chat, Esc from the tab strip, the conversation and the message box, Basalt ended from outside and started again, stop, VRAM released.
+
+**Not exercised:** switching to a model without reasoning levels, and a real crash that leaves a child process.
