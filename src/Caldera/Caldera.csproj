@@ -22,7 +22,7 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <!-- Application.SetColorMode is marked experimental in .NET 10 WinForms; the spec calls for it. -->
+    <!-- Application.SetColorMode is marked experimental in .NET 10 WinForms. -->
     <!-- WFO1000: designer serialization; this app builds its UI in code and uses no designer. -->
     <NoWarn>$(NoWarn);WFO5001;WFO1000</NoWarn>
   </PropertyGroup>
