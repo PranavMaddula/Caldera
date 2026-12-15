@@ -29,10 +29,10 @@ public sealed class ChatView : Card
     readonly FlatButton _count;
     const string KeyHint = "Enter sends, Shift+Enter starts a new line";
     readonly Label _info = Ui.Label(KeyHint, Theme.Small, Theme.SubtleText);
-    readonly TextBox _system = new() { Multiline = true, Dock = DockStyle.Fill, Height = 54, PlaceholderText = "Optional instructions for the model", AccessibleName = "System prompt" };
-    readonly DropDown _effort = new() { Width = 120, Margin = Padding.Empty, AccessibleName = "Chat reasoning effort" };
+    readonly TextBox _system = new() { Multiline = true, Dock = DockStyle.Fill, Height = 54, PlaceholderText = "Optional instructions for the model", AccessibleName = "System Prompt" };
+    readonly DropDown _effort = new() { Width = 120, Margin = Padding.Empty, AccessibleName = "Chat Reasoning Effort" };
     readonly TextBox _temp = new() { PlaceholderText = "default", AccessibleName = "Temperature" };
-    readonly TextBox _max = new() { PlaceholderText = "default", AccessibleName = "Maximum output tokens" };
+    readonly TextBox _max = new() { PlaceholderText = "default", AccessibleName = "Maximum Output Tokens" };
 
     readonly ToolTip _tips;
 
@@ -61,13 +61,13 @@ public sealed class ChatView : Card
         head.Controls.Add(Ui.Row(_regen, _copy, _save, _clear, toggle), 1, 0);
         t.Controls.Add(head, 0, 0);
 
-        options.Controls.Add(Ui.BesideField(Ui.FieldLabel("System prompt"), 0), 0, 0);
+        options.Controls.Add(Ui.BesideField(Ui.FieldLabel("System Prompt"), 0), 0, 0);
         options.Controls.Add(Ui.Framed(_system), 1, 0);
         _effort.SetOptions(Snapshot.EffortOptions([])); // the model's own levels are added once Basalt reports them
         _effort.SelectedIndex = 0;
         _effort.Enabled = false;
-        options.Controls.Add(Ui.BesideField(Ui.FieldLabel("Reasoning effort"), 8), 0, 1);
-        var tuning = Ui.Row(_effort, Spaced("Temperature"), Ui.Framed(_temp, 80), Spaced("Max output tokens"), Ui.Framed(_max, 80));
+        options.Controls.Add(Ui.BesideField(Ui.FieldLabel("Reasoning Effort"), 8), 0, 1);
+        var tuning = Ui.Row(_effort, Spaced("Temperature"), Ui.Framed(_temp, 80), Spaced("Max Output Tokens"), Ui.Framed(_max, 80));
         tuning.Margin = new Padding(0, 8, 0, 0);
         options.Controls.Add(tuning, 1, 1);
         t.Controls.Add(options, 0, 1);
@@ -89,7 +89,7 @@ public sealed class ChatView : Card
         _send.Anchor = AnchorStyles.Bottom;
         entry.Controls.Add(_send, 1, 0);
         t.Controls.Add(entry, 0, 3);
-        _count = Ui.Link("Count tokens", async () => await CountTokensAsync());
+        _count = Ui.Link("Count Tokens", async () => await CountTokensAsync());
         _count.Margin = new Padding(0, 0, 16, 0);
         tips.SetToolTip(_count, "Counts the message with Basalt's tokenizer, as plain text without the chat template");
         _info.Margin = new Padding(0, 3, 0, 0);
@@ -102,8 +102,8 @@ public sealed class ChatView : Card
         _clear.Click += (_, _) => { _input.Focus(); Reset(); };
         _save.Click += (_, _) => Save();
         var menu = Ui.Menu();
-        menu.Items.Add("Last response", null, (_, _) => { if (_turns.LastOrDefault(x => x.Role == "assistant") is { Content.Length: > 0 } a) Ui.Copy(a.Content, "the last response"); });
-        menu.Items.Add("Whole conversation", null, (_, _) => Ui.Copy(Transcript(), "the conversation"));
+        menu.Items.Add("Last Response", null, (_, _) => { if (_turns.LastOrDefault(x => x.Role == "assistant") is { Content.Length: > 0 } a) Ui.Copy(a.Content, "the last response"); });
+        menu.Items.Add("Whole Conversation", null, (_, _) => Ui.Copy(Transcript(), "the conversation"));
         _copy.Click += (_, _) => Ui.DropMenu(menu, _copy);
         _input.TextChanged += (_, _) => { FitInput(); UpdateButtons(); };
         _input.SizeChanged += (_, _) => FitInput();
@@ -138,11 +138,11 @@ public sealed class ChatView : Card
         _model = severalModels ? null : model;
         _loaded = state is EngineState.Ready or EngineState.Busy;
         _ready = client is not null && _model is not null && (_loaded || state == EngineState.Unloaded);
-        var (title, detail) = severalModels ? ("Several models are configured", "Use the Basalt Console to choose one and chat.")
-            : client is null ? ("Basalt is not running", "Start it to chat with the model.")
-            : !_ready ? ("Getting ready", "You can chat as soon as the model has loaded.")
-            : state == EngineState.Unloaded ? ("The model is unloaded", "Sending a message loads it first.")
-            : ($"Chat with {Snapshot.ShortName(_model)}", "Conversations are temporary unless you save them.");
+        var (title, detail) = severalModels ? ("Several Models Are Configured", "Use the Basalt Console to choose one and chat.")
+            : client is null ? ("Basalt Is Not Running", "Start it to chat with the model.")
+            : !_ready ? ("Getting Ready", "You can chat as soon as the model has loaded.")
+            : state == EngineState.Unloaded ? ("The Model Is Unloaded", "Sending a message loads it first.")
+            : ($"Chat With {Snapshot.ShortName(_model)}", "Conversations are temporary unless you save them.");
         _empty.Set(title, detail);
         UpdateButtons();
     }
@@ -199,7 +199,8 @@ public sealed class ChatView : Card
         if (!_ready || text.Length == 0 || !ReadOptions(out var temperature, out var maxTokens)) return;
         _turns.Add(new Turn("user", text));
         _input.Clear();
-        _log.ScrollToEnd(); // follow the new answer, wherever the reader was
+        if (Trim()) Render();
+        else { AppendTurn(_turns[^1]); _log.ScrollToEnd(); } // follow the new answer, wherever the reader was
         await RequestAsync(temperature, maxTokens);
     }
 
@@ -207,7 +208,20 @@ public sealed class ChatView : Card
     {
         if (!_ready || _cts is not null || !ReadOptions(out var temperature, out var maxTokens)) return;
         if (_turns[^1].Role == "assistant") _turns.RemoveAt(_turns.Count - 1);
+        Render();
         await RequestAsync(temperature, maxTokens);
+    }
+
+    /// <summary>Drops the oldest turns of a very long conversation. What is left starts with the user, as chat templates expect.</summary>
+    bool Trim()
+    {
+        int before = _turns.Count, size = _turns.Sum(Size), drop = 0;
+        while (size > MaxChars && drop < before - 1) size -= Size(_turns[drop++]);
+        while (drop > 0 && drop < before - 1 && _turns[drop].Role != "user") drop++;
+        _turns.RemoveRange(0, drop);
+        return drop > 0;
+
+        static int Size(Turn x) => x.Content.Length + (x.Reasoning?.Length ?? 0);
     }
 
     bool ReadOptions(out double? temperature, out int? maxTokens)
@@ -229,9 +243,6 @@ public sealed class ChatView : Card
 
     async Task RequestAsync(double? temperature, int? maxTokens)
     {
-        while (_turns.Count > 2 && _turns.Sum(x => x.Content.Length + (x.Reasoning?.Length ?? 0)) > MaxChars) _turns.RemoveAt(0);
-        Render();
-
         var messages = new JsonArray();
         if (_system.Text.Trim() is { Length: > 0 } sys) messages.Add(new JsonObject { ["role"] = "system", ["content"] = sys });
         foreach (var x in _turns) messages.Add(new JsonObject { ["role"] = x.Role, ["content"] = x.Content });
@@ -331,18 +342,20 @@ public sealed class ChatView : Card
     void Render()
     {
         _log.Clear();
-        foreach (var x in _turns)
-        {
-            AppendHeading(x.Role);
-            if (x.Reasoning is not null)
-            {
-                _log.Append(("Reasoning\n", Theme.Small, Theme.SubtleText), (x.Reasoning.Trim() + "\n\n", Theme.Body, Theme.SubtleText));
-                if (x.Content.Length > 0) _log.Append(("Answer\n", Theme.Small, Theme.SubtleText));
-            }
-            if (x.Content.Length > 0) _log.Append((x.Content.Trim() + "\n", Theme.Body, Theme.Text));
-            if (!string.IsNullOrEmpty(x.Stats)) _log.Append((x.Stats + "\n", Theme.Small, Theme.SubtleText));
-        }
+        foreach (var x in _turns) AppendTurn(x);
         _log.ScrollToEnd();
+    }
+
+    void AppendTurn(Turn x)
+    {
+        AppendHeading(x.Role);
+        if (x.Reasoning is not null)
+        {
+            _log.Append(("Reasoning\n", Theme.Small, Theme.SubtleText), (x.Reasoning.Trim() + "\n\n", Theme.Body, Theme.SubtleText));
+            if (x.Content.Length > 0) _log.Append(("Answer\n", Theme.Small, Theme.SubtleText));
+        }
+        if (x.Content.Length > 0) _log.Append((x.Content.Trim() + "\n", Theme.Body, Theme.Text));
+        if (!string.IsNullOrEmpty(x.Stats)) _log.Append((x.Stats + "\n", Theme.Small, Theme.SubtleText));
     }
 
     void AppendHeading(string role) =>
@@ -359,7 +372,7 @@ public sealed class ChatView : Card
 
     void Save()
     {
-        using var d = new SaveFileDialog { Filter = "Text (*.txt)|*.txt", FileName = $"chat-{DateTime.Now:yyyyMMdd-HHmmss}.txt", Title = "Save conversation" };
+        using var d = new SaveFileDialog { Filter = "Text (*.txt)|*.txt", FileName = $"chat-{DateTime.Now:yyyyMMdd-HHmmss}.txt", Title = "Save Conversation" };
         if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
         try { File.WriteAllText(d.FileName, Transcript()); Ui.Notice?.Invoke("Saved " + Path.GetFileName(d.FileName)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Info("Not saved: " + e.Message, bad: true); }

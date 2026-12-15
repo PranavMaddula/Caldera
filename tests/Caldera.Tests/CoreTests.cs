@@ -114,6 +114,43 @@ public class StoreTests
             s.Load();
             Assert.Equal(8080, s.Settings.Port);
             Assert.Single(s.LoadErrors);
+            s.SaveSettings();
+            Assert.Equal("{ not json", File.ReadAllText(s.SettingsPath + ".damaged")); // the original survives the next save
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_locked_file_stops_loading_instead_of_being_replaced()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "caldera-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using (new FileStream(Path.Combine(dir, "profiles.json"), FileMode.Create, FileAccess.Write, FileShare.None))
+                Assert.ThrowsAny<IOException>(new AppStore(dir).Load);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Incomplete_files_are_repaired_and_the_key_is_the_first_line()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "caldera-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "settings.json"), """{"ExtraPathDirs":null,"ModelEfforts":null}""");
+            File.WriteAllText(Path.Combine(dir, "profiles.json"), """[null,{"Id":"..\\x","Name":"","Gui":null},{"Id":"ok1","Name":"B"}]""");
+            File.WriteAllText(Path.Combine(dir, "api-key.txt"), "my-key\nold-key\n");
+            var s = new AppStore(dir);
+            s.Load();
+            Assert.Empty(s.Settings.ExtraPathDirs);
+            Assert.Empty(s.Settings.ModelEfforts);
+            Assert.Equal(2, s.Profiles.Count);
+            Assert.All(s.Profiles, p => Assert.True(p.Gui is not null && p.Name.Length > 0 && p.Id.All(char.IsAsciiLetterOrDigit)));
+            Assert.Equal("ok1", s.Profiles[1].Id);
+            Assert.Equal("my-key", s.GetOrCreateApiKey());
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -272,5 +309,54 @@ public class BackupTests
         static IReadOnlyList<string> Read(string json) => new Snapshot { Raw = System.Text.Json.Nodes.JsonNode.Parse(json)! }.Efforts;
         Assert.Equal(["none"], Read("""{"models":[{"reasoning":{"supported_efforts":["none"]}}]}"""));
         Assert.Empty(Read("""{"models":[{}]}"""));
+    }
+}
+
+public class ServerTests
+{
+    /// <summary>A missing DLL ends basalt.exe within milliseconds; that exit must never be missed.</summary>
+    [Fact]
+    public async Task Exit_of_a_process_that_ends_at_once_is_reported()
+    {
+        var config = Path.GetTempFileName();
+        try
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                var server = new BasaltServer();
+                var exited = new TaskCompletionSource<bool>();
+                server.Exited += (_, unexpected) => exited.TrySetResult(unexpected);
+                // where.exe knows none of these arguments, says so and ends.
+                server.Start(new NativeConfig.Launch(Path.Combine(Environment.SystemDirectory, "where.exe"), Path.GetTempPath(), config, null, [], FreePort(), "k", false));
+                Assert.True(await exited.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+                Assert.NotEqual(0, server.ExitCode);
+                Assert.True(await server.StopAsync());
+                Assert.True(await server.StopAsync());
+                Assert.Null(server.Active);
+            }
+        }
+        finally { File.Delete(config); }
+
+        static int FreePort()
+        {
+            using var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            l.Start();
+            return ((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+        }
+    }
+
+    [Fact]
+    public void Log_returns_only_what_is_new()
+    {
+        var log = new LogBuffer();
+        for (int i = 0; i < 1005; i++) log.Add("line " + i, false);
+        var (lines, next) = log.Since(0);
+        Assert.Equal(1000, lines.Count);
+        Assert.Equal("line 5", lines[0]);
+        Assert.Empty(log.Since(next).Lines);
+        log.Add("new", false);
+        Assert.Equal(["new"], log.Since(next).Lines);
+        log.Clear();
+        Assert.Empty(log.Since(0).Lines);
     }
 }

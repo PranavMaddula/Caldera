@@ -127,3 +127,31 @@ No new features; the scope of SPEC.md is unchanged.
 **Qwen4-35B-A3B NVFP4 (32 GiB) on 1.1.0, RTX 5080 with 32 GB RAM, 2026-12-14:** int8 KV, 8K and 32K context, N-gram table on SSD. Load (25 s the first time, about 12 s or less after), chat with and without reasoning (243 to 326 t/s), stop an answer, unload, reload, restart, lazy load, idle unload and stop all worked, and VRAM was released each time. Metrics showed 6,218 of 10,240 experts in VRAM and no SSD spill. Windows grew the page file by up to about 9 GiB on its own, and free commit fell as low as 0.06 GiB for a moment, so a small fixed page file may stop this model from loading. Long prompts, images and the RAM choice for the N-gram table were not run.
 
 **Not tested:** real display scaling or mixed-scale monitors. The open items listed under v1.0 still apply.
+
+### 2026-12-15 — v1.2, optimization and fixes
+
+No new features. Full read of the code, then measurement of the published builds with the mock engine.
+
+| | 1.1.0 | 1.2.0 |
+|---|---|---|
+| Start until the window is ready | 0.92 s | 0.42 s |
+| Private memory, in the tray after visiting the pages | 54 MB | 19 MB |
+| Metrics page, work per poll | 20–38 ms | about 1 ms |
+| CPU time of the same scripted run (about 2.5 min) | 4.5 s | 1.8 s |
+| Application folder | 119 MB | 110 MB |
+
+- **Where it came from:** labels remember their measured sizes, because nested tables ask for them many times per layout; Metrics updates go through `Ui.Batch` on every poll; theme colors are read once; network adapters are listed only at startup and on a change; the Logs timer runs only on that page. By default .NET lets garbage grow to about the CPU's L3 cache size (96 MB on this PC). There is no config setting for that limit, so the poll loop collects after 16 MB of new data, and once when the window is hidden. `TieredPGO` and the background GC are off. ReadyToRun still gains too little to use.
+- **Fixed, reproduced on 1.1.0 first:**
+  - Answering **Save** while switching profiles left the picker on the old profile while **Start** used the new one, and the question could open twice.
+  - **Stop** during a manual model load opened a .NET error window.
+  - With the CUDA folder missing, Windows held `basalt.exe` behind its own message box, so Caldera stayed at "Starting". Caldera now sets `SEM_FAILCRITICALERRORS`, which Basalt inherits; it exits at once and Caldera explains the code.
+  - A damaged `profiles.json` was replaced by defaults at startup. A file that is only locked now stops the start instead.
+  - A maximized window came back at normal size after being minimized.
+- **Fixed from reading the code:** races when Basalt exits during a start, or when two stops overlap; a late exit could drop a newer process; an unusual reply ended polling; a long conversation could be trimmed to start with an answer; Save as dropped rejected values silently; an older model scan could replace a newer one; returning from the tray showed figures up to 5 s old; unexpected errors now give one message and `error.txt`.
+- **Security:** copied API keys stay out of the clipboard history and cloud sync; a config path that is not `.json` opens in Notepad and is never run; HTTP redirects are not followed; Windows DLLs are loaded from System32 only; settings are flushed to disk before they replace the old file.
+
+- **Owner feedback:** Title Case for all names in the interface; the rule is in SPEC.md §2. Checked on every page in both themes, at 1000×640 too.
+
+**Exercised:** 30 unit tests. Gemma 4 12B: stop while starting, chat, stop an answer, unload, stop during a load, reload, restart, VRAM released each time. Mock engine: the fixes above, nine instant exits in a row, all pages in the light theme at 1240×820 and 1000×640, Settings, compact monitor.
+
+**Not exercised:** trimming a conversation of more than 400,000 characters, the Notepad path, the error message for an unexpected failure and Qwen4-35B-A3B on 1.2.

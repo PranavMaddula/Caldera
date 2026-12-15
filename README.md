@@ -7,7 +7,7 @@ A small native Windows desktop application for launching, configuring and monito
 **Caldera is the control panel. Basalt is the inference engine. Clients connect directly to Basalt.**
 
 > [!NOTE]
-> **Status: 1.1.0.** Download the installer or the portable ZIP from [Releases](https://github.com/PranavMaddula/Caldera/releases/latest). It has been exercised on one Windows 11 PC (RTX 5080) with Basalt v0.7.3, running inference with two real models (Gemma 4 12B and Qwen4-35B-A3B). Access from another LAN device has not been tested, and display scaling above 100% only by emulation at 150%.
+> **Status: 1.2.0.** Download the installer or the portable ZIP from [Releases](https://github.com/PranavMaddula/Caldera/releases/latest). It has been exercised on one Windows 11 PC (RTX 5080) with Basalt v0.7.3, running inference with two real models (Gemma 4 12B and Qwen4-35B-A3B). Access from another LAN device has not been tested, and display scaling above 100% only by emulation at 150%.
 
 [Why](#why-this-project) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Getting started](#getting-started) · [Security and limitations](#security-and-limitations) · [Roadmap](#roadmap) · [Documentation](#documentation)
 
@@ -83,7 +83,7 @@ The packaged application needs no separate .NET installation.
 4. Press **Start**, wait for **Ready**, and copy the API URL and key from the Connection card.
 5. Press **Stop** when finished, particularly before gaming. An unloaded model can be loaded again by the next request; a stopped server cannot.
 
-Changes made while Basalt runs apply after a restart; the button then reads **Restart to apply**. Closing the window keeps Caldera in the notification area. **Stop Basalt and exit** there ends both Basalt and Caldera. To update, exit Caldera and run the new installer, or replace the portable folder; your profiles and settings are kept. The installed version is shown at the bottom of Settings.
+Changes made while Basalt runs apply after a restart; the button then reads **Restart to Apply**. Closing the window keeps Caldera in the notification area. **Stop Basalt and Exit** there ends both Basalt and Caldera. To update, exit Caldera and run the new installer, or replace the portable folder; your profiles and settings are kept. The installed version is shown at the bottom of Settings.
 
 ### Verified Basalt setup
 
@@ -99,7 +99,7 @@ The `PATH` line is needed when the CUDA 13 runtime comes from the Python package
 
 The local endpoint defaults to `http://127.0.0.1:8080/v1` for OpenAI-compatible clients. LAN clients use the PC's actual LAN IPv4 address and the same port. The engine's browser console uses the same listener.
 
-Caldera stores its preferences under `%LOCALAPPDATA%\Caldera`. The portable ZIP and the installer use the same app data; nothing is saved in the extracted folder. Engine and model files stay where the user put them.
+Caldera stores its preferences under `%LOCALAPPDATA%\Caldera`. The portable ZIP and the installer use the same app data; nothing is saved in the extracted folder. Engine and model files stay where the user put them. If `settings.json` or `profiles.json` is damaged, Caldera says so, starts with defaults and keeps the old file beside it as `.damaged`.
 
 ### Building
 
@@ -121,7 +121,7 @@ Neither Caldera nor Basalt starts automatically by default. Caldera stops only i
 
 ## Roadmap
 
-Phases 1 to 3 are implemented, apart from the open checks listed in the implementation plan. Version 1.1 refined the interface without adding scope.
+Phases 1 to 3 are implemented, apart from the open checks listed in the implementation plan. Version 1.1 refined the interface without adding scope. Version 1.2 made it faster and lighter, and fixed several bugs.
 
 | Phase | Focus |
 | --- | --- |

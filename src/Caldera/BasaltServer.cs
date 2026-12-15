@@ -9,26 +9,20 @@ namespace Caldera;
 public sealed class LogBuffer
 {
     const int MaxLines = 1000, MaxChars = 512 * 1024;
-    readonly LinkedList<string> _lines = new();
+    readonly Queue<string> _lines = new();
     int _chars, _total;
-    public int Version { get; private set; }
     public string? LastError { get; private set; }
 
     public void Add(string line, bool stderr)
     {
         lock (_lines)
         {
-            _lines.AddLast(line);
+            _lines.Enqueue(line);
             _total++;
             _chars += line.Length + 2;
-            while (_lines.Count > MaxLines || _chars > MaxChars)
-            {
-                _chars -= _lines.First!.Value.Length + 2;
-                _lines.RemoveFirst();
-            }
+            while (_lines.Count > MaxLines || _chars > MaxChars) _chars -= _lines.Dequeue().Length + 2;
             // Keep the first error of a run: Basalt prints the specific cause before its summary line.
             if (LastError is null && IsError(line, stderr)) LastError = line.Trim();
-            Version++;
         }
     }
 
@@ -40,13 +34,13 @@ public sealed class LogBuffer
         line.Contains("basalt crash", StringComparison.OrdinalIgnoreCase) ||
         (stderr && line.StartsWith("Traceback", StringComparison.Ordinal));
 
-    public void Clear() { lock (_lines) { _lines.Clear(); _chars = 0; LastError = null; Version++; } }
-    public void SetLastError(string message) { lock (_lines) { LastError = message; Version++; } }
+    public void Clear() { lock (_lines) { _lines.Clear(); _chars = 0; LastError = null; } }
+    public void SetLastError(string message) { lock (_lines) LastError = message; }
 
     /// <summary>The lines after a position returned earlier (0 for all that are kept), and the position to ask from next time.</summary>
     public (List<string> Lines, int Next) Since(int position)
     {
-        lock (_lines) return (_lines.Skip(Math.Max(0, position - (_total - _lines.Count))).ToList(), _total);
+        lock (_lines) return position == _total ? ([], _total) : (_lines.Skip(Math.Max(0, position - (_total - _lines.Count))).ToList(), _total);
     }
 
     public string Text() { lock (_lines) return string.Join(Environment.NewLine, _lines); }
@@ -55,6 +49,7 @@ public sealed class LogBuffer
 /// <summary>One managed Basalt process: plain .NET process start, async output capture, process-tree kill.</summary>
 public sealed class BasaltServer
 {
+    readonly Lock _gate = new(); // guards which process is tracked: exits are reported on worker threads
     Process? _proc;
     bool _stopping;
 
@@ -84,22 +79,29 @@ public sealed class BasaltServer
         p.OutputDataReceived += (_, e) => { if (e.Data is not null) Log.Add(e.Data, false); };
         p.ErrorDataReceived += (_, e) => { if (e.Data is not null) Log.Add(e.Data, true); };
         p.Exited += (_, _) => OnExited(p);
-        try { p.Start(); }
-        catch (Exception e) { p.Dispose(); throw new InvalidOperationException($"Basalt could not be started: {e.Message}"); }
-        p.BeginOutputReadLine();
-        p.BeginErrorReadLine();
-        _proc = p;
-        Active = launch;
+        lock (_gate) // a process that ends at once reports its exit only after it is tracked
+        {
+            try { p.Start(); }
+            catch (Exception e) { p.Dispose(); throw new InvalidOperationException($"Basalt could not be started: {e.Message}"); }
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
+            _proc = p;
+            Active = launch;
+        }
     }
 
     void OnExited(Process p)
     {
-        if (!ReferenceEquals(p, _proc)) return;
-        p.WaitForExit(); // flush redirected output
-        int code;
-        try { code = p.ExitCode; } catch (InvalidOperationException) { code = -1; }
-        ExitCode = code;
+        lock (_gate) if (!ReferenceEquals(p, _proc)) return;
         bool unexpected = !_stopping;
+        int code = -1;
+        try
+        {
+            code = p.ExitCode;
+            p.WaitForExitAsync().Wait(2000); // the last output; a surviving child process can hold the pipe open, so not forever
+        }
+        catch (Exception e) when (e is InvalidOperationException or AggregateException) { } // StopAsync was done first
+        ExitCode = code;
         Log.Add($"--- Basalt exited with code {code}{(unexpected ? "" : " (stopped)")} ---", false);
         if (unexpected && Explain(code) is { } why) Log.SetLastError(why);
         Exited?.Invoke(code, unexpected);
@@ -113,7 +115,7 @@ public sealed class BasaltServer
         _stopping = true;
         try { if (!p.HasExited) p.Kill(entireProcessTree: true); }
         catch (InvalidOperationException) { } // already exited
-        catch (System.ComponentModel.Win32Exception e) { Log.SetLastError($"Stop failed: {e.Message}"); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or AggregateException) { Log.SetLastError($"Stop failed: {e.Message}"); }
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         try { await p.WaitForExitAsync(cts.Token); }
         catch (OperationCanceledException)
@@ -121,8 +123,8 @@ public sealed class BasaltServer
             Log.SetLastError("Basalt did not exit after Stop. End it manually in Task Manager (basalt.exe and its python.exe children) before starting again.");
             return false;
         }
-        _proc = null;
-        Active = null;
+        catch (InvalidOperationException) { } // another stop was done first
+        lock (_gate) if (ReferenceEquals(p, _proc)) { _proc = null; Active = null; } // never a newer process
         p.Dispose();
         return true;
     }
@@ -168,7 +170,7 @@ public sealed class BasaltServer
     /// <summary>Plain words for exit codes Basalt itself cannot explain.</summary>
     public static string? Explain(int code) => code switch
     {
-        -1073741515 => "Basalt exited at once with 0xC0000135 (a required DLL was not found). The CUDA 13 runtime (cudart, cuBLAS) is probably not on PATH: add its folder under Settings → Additional PATH directories.",
+        -1073741515 => "Basalt exited at once with 0xC0000135 (a required DLL was not found). The CUDA 13 runtime (cudart, cuBLAS) is probably not on PATH: add its folder under Settings → Additional PATH.",
         -1073741819 => "Basalt crashed with an access violation (0xC0000005). See the log above.",
         _ => null,
     };
@@ -176,7 +178,9 @@ public sealed class BasaltServer
     /// <summary>LAN IPv4 to show clients: an up, non-loopback interface with a default gateway first.</summary>
     public static string? LanAddress()
     {
-        var candidates = NetworkInterface.GetAllNetworkInterfaces()
+        NetworkInterface[] all;
+        try { all = NetworkInterface.GetAllNetworkInterfaces(); } catch (NetworkInformationException) { return null; }
+        var candidates = all
             .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
             .Select(n => (props: n.GetIPProperties(), n))
             .SelectMany(x => x.props.UnicastAddresses

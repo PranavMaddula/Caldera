@@ -231,22 +231,32 @@ public static class Ui
 
     public static void Open(string target)
     {
-        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
-        catch (Exception e) { Tell(Form.ActiveForm, "Could not open it", $"{target}\n\n{e.Message}"); }
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception e) { Tell(Form.ActiveForm, "Could Not Open It", $"{target}\n\n{e.Message}"); }
+    }
+
+    /// <summary>Opens a config in the program for .json files. Any other file goes to Notepad, so a path from an imported profile cannot run something.</summary>
+    public static void OpenConfig(string file)
+    {
+        if (Path.GetExtension(file).Equals(".json", StringComparison.OrdinalIgnoreCase)) Open(file);
+        else Process.Start("notepad.exe", [file])?.Dispose();
     }
 
     public static void OpenFolderSelecting(string file)
     {
-        try { Process.Start("explorer.exe", $"/select,\"{file}\""); } catch { }
+        try { Process.Start("explorer.exe", $"/select,\"{file}\"")?.Dispose(); } catch { }
     }
 
     /// <summary>Short confirmations of things that otherwise leave no trace on screen; the main window shows them.</summary>
     public static Action<string>? Notice { get; set; }
 
-    /// <summary>Copies and confirms it, also on the icon button that was clicked.</summary>
-    public static async void Copy(string text, string what, FlatButton? icon = null)
+    /// <summary>Copies and confirms it, also on the icon button that was clicked. A secret stays out of the Windows clipboard history and its cloud sync.</summary>
+    public static async void Copy(string text, string what, FlatButton? icon = null, bool secret = false)
     {
-        try { Clipboard.SetText(text); }
+        var data = new DataObject();
+        data.SetText(text);
+        if (secret) data.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream([1]));
+        try { Clipboard.SetDataObject(data, copy: true); }
         catch (ExternalException) { Notice?.Invoke("Not copied: another program is using the clipboard"); return; }
         Notice?.Invoke("Copied " + what);
         if (icon is null || icon.Text == Check) return;
@@ -349,7 +359,12 @@ static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, ref Point l);
     [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int process);
+    [DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint mode);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    /// <summary>Back from the taskbar to the size it had, maximized or not.</summary>
+    public static void Restore(IntPtr window) => ShowWindow(window, 9);
 
     /// <summary>Windows 11 title bar color; other versions ignore the call.</summary>
     public static void SetCaptionColor(IntPtr window, Color c)

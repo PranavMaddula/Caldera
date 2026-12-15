@@ -2,7 +2,7 @@
 
 **Lightweight desktop control for Basalt.**
 
-**Version:** 1.0 scope, also current for release 1.1 (interface refinement)  
+**Version:** 1.0 scope, also current for releases 1.1 (interface refinement) and 1.2 (optimization and fixes)  
 **Date:** 2026-12-14 (final operational-scope review)  
 **Platform:** Windows 11 x64 only; NVIDIA hardware supported by Basalt.  
 **Reference PC:** RTX 5080 (16 GB VRAM), Ryzen 7 9800X3D, 32 GB DDR5; primary gaming PC.  
@@ -31,7 +31,7 @@ Use one main WinForms window, standard controls, and ordinary resizable layout. 
 Caldera is a desktop-first application: a modern, clean, cohesive and pleasant user experience is a core requirement, not optional polish. Favor a thoughtfully designed native Windows 11 application over a developer-oriented form full of controls. Keep the interface lightweight without sacrificing usability.
 
 - Prioritize the main workflow: select a model/profile, start Basalt, see readiness and activity, copy connection details, and stop it. Keep critical status and Stop easy to find, including while loading. Make common actions obvious and keep advanced tuning, diagnostics and less-used settings progressively disclosed.
-- Establish a consistent visual hierarchy, alignment, spacing, typography, control sizing and terminology. Group related controls, use readable labels and units, and balance telemetry density with whitespace. Use icons sparingly and label unfamiliar actions. Avoid visual clutter, decorative effects and unnecessary animation.
+- Establish a consistent visual hierarchy, alignment, spacing, typography, control sizing and terminology. Use Title Case for names (headings, tabs, buttons, menus, links, field labels, table columns, statuses and window titles) and sentence case for explanations, hints, values and toggle descriptions. Group related controls, use readable labels and units, and balance telemetry density with whitespace. Use icons sparingly and label unfamiliar actions. Avoid visual clutter, decorative effects and unnecessary animation.
 - Provide clear feedback for loading, busy, stopped, unloaded, error and unavailable states. Distinguish live, last-request and cumulative metrics. Use appropriate enabled/disabled states, explain failures in context, and never rely on color alone to communicate status. Keep the UI responsive during process, network and file operations.
 - Support native System/Light/Dark appearance, readable contrast, standard keyboard navigation and focus indicators, accessible control names and sensible tab order. Handle normal Windows display scaling and resizing without clipped controls or overlapping text. Use the same design conventions throughout the main window, settings, chat and compact monitor.
 - Design the main layout early and refine it while building; do not postpone usability until packaging. Inspect the running application (screenshots or direct visual review where available) in both themes and at common window sizes/DPI settings. Walk through the main tasks and correct obvious usability or presentation issues before release. Automated tests complement, not replace, visual review; a brief owner check is sufficient if the coding agent cannot inspect the UI.

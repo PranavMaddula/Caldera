@@ -17,12 +17,12 @@ public sealed partial class MainForm : Form
     readonly StatusHeader _status = new();
     readonly FlatButton _startStop = Ui.Primary("Start");
     readonly FlatButton _restart = Ui.Secondary("Restart");
-    readonly FlatButton _loadUnload = Ui.Secondary("Unload model");
+    readonly FlatButton _loadUnload = Ui.Secondary("Unload Model");
     readonly Label _notice = Ui.Label("", Theme.Body, Theme.SubtleText);
     readonly System.Windows.Forms.Timer _noticeTimer = new() { Interval = 3000 };
 
     // Profile editor
-    readonly DropDown _profileBox = new() { FormattingEnabled = true, Width = 240, ItemHeight = 36 - DropDown.Frame, Anchor = AnchorStyles.Right, Margin = new Padding(16, 0, 8, 0), AccessibleName = "Launch profile" };
+    readonly DropDown _profileBox = new() { FormattingEnabled = true, Width = 240, ItemHeight = 36 - DropDown.Frame, Anchor = AnchorStyles.Right, Margin = new Padding(16, 0, 8, 0), AccessibleName = "Launch Profile" };
     readonly FlatButton _saveProfile = Ui.Secondary("Save"), _discard = Ui.Secondary("Discard");
     readonly SegmentButton _modeGui = new() { Text = "GUI Builder", AccessibleName = "Profile mode: GUI Builder" }, _modeJson = new() { Text = "JSON File", AccessibleName = "Profile mode: JSON File" };
     readonly Panel _guiPanel = new() { AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
@@ -34,33 +34,33 @@ public sealed partial class MainForm : Form
     readonly Label _advancedNote = Ui.Label("", null, Theme.SubtleText);
 
     readonly DropDown _model = new() { FormattingEnabled = true, Dock = DockStyle.Fill, AccessibleName = "Model" };
-    readonly TextBox _context = Num("8192 (default)", "Context size");
-    readonly DropDown _kv = Choice("KV cache type", "fp16", "int8", "nvfp4", "q4_0", "k8v4", "k8v5", "fp8");
-    readonly ToggleSwitch _idleOn = new("Idle unload", "After", "Never") { Margin = Padding.Empty };
-    readonly TextBox _idleMinutes = new() { MaxLength = 4, AccessibleName = "Idle unload minutes" };
-    readonly ToggleSwitch _lazy = new("Lazy load", "Model loads on the first request", "Model loads at start");
-    readonly TextBox _spec = Num("model default", "Speculative window");
-    readonly TextBox _ramReserve = Num("2048 (default)", "RAM reserve MiB");
-    readonly TextBox _vramReserve = Num("model default", "VRAM reserve MiB");
-    readonly TextBox _alias = new() { PlaceholderText = "name stored in the model", Dock = DockStyle.Fill, AccessibleName = "API model alias" };
-    readonly ToggleSwitch _totals = new("Usage totals", "Kept across restarts", "Start at zero on every launch");
+    readonly TextBox _context = Num("8192 (default)", "Context Size");
+    readonly DropDown _kv = Choice("KV Cache Type", "fp16", "int8", "nvfp4", "q4_0", "k8v4", "k8v5", "fp8");
+    readonly ToggleSwitch _idleOn = new("Idle Unload", "After", "Never") { Margin = Padding.Empty };
+    readonly TextBox _idleMinutes = new() { MaxLength = 4, AccessibleName = "Idle Unload Minutes" };
+    readonly ToggleSwitch _lazy = new("Lazy Load", "Model loads on the first request", "Model loads at start");
+    readonly TextBox _spec = Num("model default", "Speculative Window");
+    readonly TextBox _ramReserve = Num("2048 (default)", "RAM Reserve MiB");
+    readonly TextBox _vramReserve = Num("model default", "VRAM Reserve MiB");
+    readonly TextBox _alias = new() { PlaceholderText = "name stored in the model", Dock = DockStyle.Fill, AccessibleName = "API Model Alias" };
+    readonly ToggleSwitch _totals = new("Usage Totals", "Kept across restarts", "Start at zero on every launch");
 
-    readonly TextBox _maxRunning = Num("1 (default)", "Parallel requests");
-    readonly TextBox _gpu = Num("0 (default)", "GPU index");
-    readonly DropDown _pleIo = Choice("N-gram table");
+    readonly TextBox _maxRunning = Num("1 (default)", "Parallel Requests");
+    readonly TextBox _gpu = Num("0 (default)", "GPU Index");
+    readonly DropDown _pleIo = Choice("N-Gram Table");
     readonly DropDown _drafter = Choice("Drafter", "dflash2", "mtp");
-    readonly TextBox _expertCache = new() { PlaceholderText = "auto (default)", Dock = DockStyle.Fill, AccessibleName = "Expert cache" };
-    readonly TextBox _convCache = Num("0 (off)", "Conversation cache MiB");
-    readonly TextBox _residentBudget = new() { PlaceholderText = "auto", Dock = DockStyle.Fill, AccessibleName = "Resident expert budget GiB" };
-    readonly TextBox _poolWorkers = Num("auto", "CPU workers");
+    readonly TextBox _expertCache = new() { PlaceholderText = "auto (default)", Dock = DockStyle.Fill, AccessibleName = "Expert Cache" };
+    readonly TextBox _convCache = Num("0 (off)", "Conversation Cache MiB");
+    readonly TextBox _residentBudget = new() { PlaceholderText = "auto", Dock = DockStyle.Fill, AccessibleName = "Resident Expert Budget GiB" };
+    readonly TextBox _poolWorkers = Num("auto", "CPU Workers");
     readonly DropDown _vision = Choice("Vision", "off", "dynamic", "cpu", "0");
-    readonly DropDown _effort = Choice("Reasoning effort");
+    readonly DropDown _effort = Choice("Reasoning Effort");
     readonly Label _effortNote = Ui.Label("Start this model once to see its other levels.", Theme.Small, Theme.SubtleText);
-    readonly TextBox _minFreeVram = Num("off", "Minimum free VRAM MiB");
+    readonly TextBox _minFreeVram = Num("off", "Minimum Free VRAM MiB");
     readonly ToggleSwitch _fitMax = Flag("Limit max_tokens to the remaining context"), _debug = Flag("Verbose logging"), _requestLines = Flag("Log a line per request");
     FlatButton _advancedToggle = null!;
 
-    readonly TextBox _jsonPath = new() { ReadOnly = true, PlaceholderText = "No file chosen", Dock = DockStyle.Fill, AccessibleName = "Native config file" };
+    readonly TextBox _jsonPath = new() { ReadOnly = true, PlaceholderText = "No file chosen", Dock = DockStyle.Fill, AccessibleName = "Native Config File" };
 
     const int ProfileTab = 3, ModelsTab = 4;
     NavStrip _nav = null!;
@@ -74,7 +74,7 @@ public sealed partial class MainForm : Form
     {
         _store = store;
         _mock = mockEngine;
-        Text = mockEngine ? "Caldera — mock engine" : "Caldera";
+        Text = mockEngine ? "Caldera — Mock Engine" : "Caldera";
         Ui.Prepare(this);
         MinimumSize = new Size(1000, 640);
         Size = new Size(1240, 820);
@@ -93,6 +93,7 @@ public sealed partial class MainForm : Form
         RefreshModels();
         UpdateHeader();
         _ = ReadInstalledVersionAsync();
+        _ = ReadLanAddressAsync();
     }
 
     /// <summary>Started minimized: create the window but keep it in the tray until it is opened.</summary>
@@ -162,7 +163,7 @@ public sealed partial class MainForm : Form
         _profileView = BuildProfileView();
         _modelsView = BuildModelsView();
         _logsView = BuildLogsView();
-        Ui.Batch(_metricsView, () => UpdateMetrics(showing: true)); // creates its rows now, so they are scaled with the window
+        UpdateMetrics(showing: true); // creates its rows now, so they are scaled with the window
         _views = [_overview, _metricsView, _chat, _profileView, _modelsView, _logsView]; // same order as the tabs
         _content.Controls.AddRange(_views);
         _nav.SelectedChanged += ShowView;
@@ -175,7 +176,7 @@ public sealed partial class MainForm : Form
     void ShowView(int index)
     {
         var view = _views[index];
-        if (view == _metricsView) Ui.Batch(view, () => UpdateMetrics(showing: true)); // filled in before it appears
+        if (view == _metricsView) UpdateMetrics(showing: true); // filled in before it appears
         view.BringToFront();
         Ui.Batch(view, () => view.Visible = true);
         foreach (var other in _views) if (other != view) other.Visible = false; // after the new one shows, so no empty page in between
@@ -226,22 +227,22 @@ public sealed partial class MainForm : Form
 
         var settings = Ui.Icon("\uE713", "Settings", _tips);
         settings.Click += (_, _) => OpenSettings();
-        var more = Ui.Icon("\uE712", "More actions", _tips);
+        var more = Ui.Icon("\uE712", "More Actions", _tips);
         var menu = Ui.Menu(ticks: true);
         var console = menu.Items.Add("Open Basalt Console", null, (_, _) => OpenConsole("/"));
-        var monitor = menu.Items.Add("Open native request monitor", null, (_, _) => OpenConsole("/api-monitor"));
-        menu.Items.Add("Basalt documentation", null, (_, _) => Ui.Open($"https://github.com/jesdga95/basalt/tree/{(BasaltVersion is { } v ? "v" + v : "main")}/docs"));
+        var monitor = menu.Items.Add("Open Native Request Monitor", null, (_, _) => OpenConsole("/api-monitor"));
+        menu.Items.Add("Basalt Documentation", null, (_, _) => Ui.Open($"https://github.com/jesdga95/basalt/tree/{(BasaltVersion is { } v ? "v" + v : "main")}/docs"));
         menu.Items.Add(new ToolStripSeparator());
-        _compactItem = new ToolStripMenuItem("Compact monitor", null, (_, _) => ToggleCompact());
+        _compactItem = new ToolStripMenuItem("Compact Monitor", null, (_, _) => ToggleCompact());
         menu.Items.Add(_compactItem);
-        menu.Items.Add("Copy launch command", null, (_, _) => CopyLaunchCommand());
+        menu.Items.Add("Copy Launch Command", null, (_, _) => CopyLaunchCommand());
         menu.Items.Add(new ToolStripSeparator());
-        var engineFolder = menu.Items.Add("Open engine folder", null, (_, _) => { if (EngineRoot() is { } r) Ui.Open(r); });
-        menu.Items.Add("Open application data folder", null, (_, _) => Ui.Open(_store.Root));
-        menu.Items.Add("Export preferences…", null, (_, _) => ExportPreferences());
-        menu.Items.Add("Import preferences…", null, (_, _) => ImportPreferences());
+        var engineFolder = menu.Items.Add("Open Engine Folder", null, (_, _) => { if (EngineRoot() is { } r) Ui.Open(r); });
+        menu.Items.Add("Open Application Data Folder", null, (_, _) => Ui.Open(_store.Root));
+        menu.Items.Add("Export Preferences…", null, (_, _) => ExportPreferences());
+        menu.Items.Add("Import Preferences…", null, (_, _) => ImportPreferences());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Stop Basalt and exit", null, async (_, _) => await ExitAsync());
+        menu.Items.Add("Stop Basalt and Exit", null, async (_, _) => await ExitAsync());
         menu.Opening += (_, _) => { console.Enabled = monitor.Enabled = _server.IsRunning; engineFolder.Enabled = EngineRoot() is not null; };
         more.Click += (_, _) => Ui.DropMenu(menu, more);
         settings.Size = more.Size = new Size(34, 34);
@@ -271,23 +272,23 @@ public sealed partial class MainForm : Form
         _tips.SetToolTip(_saveProfile, "Save the values below to this profile (Ctrl+S)");
         _discard.Click += (_, _) => { if (SavedProfile() is { } saved) { _editor = saved.Clone(); LoadEditor(); Ui.Notice?.Invoke("Went back to the saved profile"); } };
         _tips.SetToolTip(_discard, "Go back to the saved values");
-        var more = Ui.Icon("\uE712", "Profile actions", _tips);
+        var more = Ui.Icon("\uE712", "Profile Actions", _tips);
         more.Size = new Size(32, 32);
         more.Margin = Padding.Empty;
         var pm = Ui.Menu(ticks: true);
-        pm.Items.Add("New profile…", null, (_, _) => NewProfile());
-        pm.Items.Add("Save as…", null, (_, _) => SaveProfileAs());
+        pm.Items.Add("New Profile…", null, (_, _) => NewProfile());
+        pm.Items.Add("Save As…", null, (_, _) => SaveProfileAs());
         pm.Items.Add("Duplicate", null, (_, _) => DuplicateProfile());
         pm.Items.Add("Rename…", null, (_, _) => RenameProfile());
         var favorite = new ToolStripMenuItem("Favorite", null, (_, _) => ToggleFavorite());
         pm.Items.Add(favorite);
         pm.Items.Add("Notes…", null, (_, _) => EditNotes());
         pm.Items.Add(new ToolStripSeparator());
-        var view = pm.Items.Add("View generated JSON", null, (_, _) => ViewJson());
+        var view = pm.Items.Add("View Generated JSON", null, (_, _) => ViewJson());
         var export = pm.Items.Add("Export as JSON…", null, (_, _) => ExportJson());
-        var reset = pm.Items.Add("Reset to Basalt's defaults…", null, (_, _) => ResetGui());
+        var reset = pm.Items.Add("Reset to Basalt's Defaults…", null, (_, _) => ResetGui());
         pm.Items.Add(new ToolStripSeparator());
-        pm.Items.Add("Delete profile…", null, (_, _) => DeleteProfile());
+        pm.Items.Add("Delete Profile…", null, (_, _) => DeleteProfile());
         pm.Opening += (_, _) => { favorite.Checked = SavedProfile()?.Favorite == true; view.Enabled = export.Enabled = reset.Enabled = _editor.Mode == ProfileMode.Gui; };
         more.Click += (_, _) => Ui.DropMenu(pm, more);
         var actions = Ui.Row(_unsaved, _discard, _saveProfile, more);
@@ -358,36 +359,36 @@ public sealed partial class MainForm : Form
         browse.Click += (_, _) => BrowseModel();
         modelRow.Controls.Add(browse, 1, 0);
         int row = AddField(m, 0, 1, "Model", modelRow);
-        row = AddField(m, 0, row, "API model name", _alias, "alias: the model name the API reports");
-        row = AddField(m, 0, row, "Context size", _context, "max-context: longest context in tokens (KV cache grows with it)");
-        row = AddField(m, 0, row, "KV cache", _kv, "kv: KV storage type. int8 is recommended for Qwen4-35B-A3B");
+        row = AddField(m, 0, row, "API Model Name", _alias, "alias: the model name the API reports");
+        row = AddField(m, 0, row, "Context Size", _context, "max-context: longest context in tokens (KV cache grows with it)");
+        row = AddField(m, 0, row, "KV Cache", _kv, "kv: KV storage type. int8 is recommended for Qwen4-35B-A3B");
         AddField(m, 0, row, "Speculative", _spec, "spec: verify windows of at most N tokens; 0 or 1 turns drafting off");
 
-        page.Controls.Add(FieldCard("Loading and memory", 0, out var r), 1, 0);
+        page.Controls.Add(FieldCard("Loading and Memory", 0, out var r), 1, 0);
         r.SuspendLayout();
-        row = AddField(r, 0, 1, "Lazy load", _lazy, "lazy: start the API unloaded and load on the first request");
-        var minutes = Ui.Label("minutes without requests");
+        row = AddField(r, 0, 1, "Lazy Load", _lazy, "lazy: start the API unloaded and load on the first request");
+        var minutes = Ui.Label("minutes idle");
         minutes.Margin = new Padding(8, 6, 0, 0);
         var minutesBox = Ui.Framed(_idleMinutes, 52);
         _idleOn.CheckedChanged += (_, _) => minutesBox.Visible = minutes.Visible = _idleOn.Checked;
-        row = AddField(r, 0, row, "Idle unload", Ui.Row(_idleOn, minutesBox, minutes), "idle-unload: unload the model after this long without requests; the next request loads it again");
-        row = AddField(r, 0, row, "RAM reserve (MiB)", _ramReserve, "ram-reserve-mib: RAM left free for the rest of the system");
-        row = AddField(r, 0, row, "VRAM reserve (MiB)", _vramReserve, "vram-reserve-mib: VRAM kept free on the main card");
-        AddField(r, 0, row, "Usage totals", _totals, "Off writes \"totals-file\": \"off\". On lets Basalt keep a totals file next to this profile's launch config.");
+        row = AddField(r, 0, row, "Idle Unload", Ui.Row(_idleOn, minutesBox, minutes), "idle-unload: unload the model after this long without requests; the next request loads it again");
+        row = AddField(r, 0, row, "RAM Reserve (MiB)", _ramReserve, "ram-reserve-mib: RAM left free for the rest of the system");
+        row = AddField(r, 0, row, "VRAM Reserve (MiB)", _vramReserve, "vram-reserve-mib: VRAM kept free on the main card");
+        AddField(r, 0, row, "Usage Totals", _totals, "Off writes \"totals-file\": \"off\". On lets Basalt keep a totals file next to this profile's launch config.");
 
         var advanced = new Card { Dock = DockStyle.Top, AutoSize = true, Margin = Padding.Empty };
         var ag = Ui.Grid(2, 100);
         _advancedNote.Margin = new Padding(12, 3, 0, 0);
         ag.Controls.Add(Ui.Row(Ui.Label("Advanced", Theme.Section), _advancedNote), 0, 0);
-        _advancedToggle = Ui.Link("Show advanced settings", ToggleAdvanced);
+        _advancedToggle = Ui.Link("Show Advanced Settings", ToggleAdvanced);
         _advancedToggle.Margin = Padding.Empty;
         ag.Controls.Add(_advancedToggle, 1, 0);
         var a = Ui.Grid(4, 0, 50, 0, 50);
         a.SuspendLayout();
         a.Padding = new Padding(0, 10, 0, 0);
-        row = AddField(a, 0, 0, "Parallel requests", _maxRunning, "max-running: requests that run at once (1–64)");
-        row = AddField(a, 0, row, "GPU index", _gpu, "gpu: a single card number as nvidia-smi numbers it. Multi-GPU modes: use JSON File mode");
-        row = AddField(a, 0, row, "N-gram table", _pleIo, "ple-io: where the n-gram (PLE) table stays. From RAM it reads faster but locks the whole table there, about 11 GiB for Qwen4-35B-A3B.\nBasalt skips the setting for models without this table, such as Gemma 4.");
+        row = AddField(a, 0, 0, "Parallel Requests", _maxRunning, "max-running: requests that run at once (1–64)");
+        row = AddField(a, 0, row, "GPU Index", _gpu, "gpu: a single card number as nvidia-smi numbers it. Multi-GPU modes: use JSON File mode");
+        row = AddField(a, 0, row, "N-Gram Table", _pleIo, "ple-io: where the n-gram (PLE) table stays. From RAM it reads faster but locks the whole table there, about 11 GiB for Qwen4-35B-A3B.\nBasalt skips the setting for models without this table, such as Gemma 4.");
         row = AddField(a, 0, row, "Drafter", _drafter, "drafter: which drafter a pack with both uses");
         row = AddField(a, 0, row, "Vision", _vision, "vision: image input mode");
         var effort = Ui.Grid(1, 100);
@@ -396,13 +397,13 @@ public sealed partial class MainForm : Form
         _effortNote.Margin = new Padding(0, 4, 0, 0);
         effort.Controls.Add(_effort, 0, 0);
         effort.Controls.Add(_effortNote, 0, 1);
-        AddField(a, 0, row, "Reasoning effort", effort);
+        AddField(a, 0, row, "Reasoning Effort", effort);
         _tips.SetToolTip(_effort, "reasoning-effort: used for requests that do not name one. The levels are what Basalt reported for this model.");
-        row = AddField(a, 2, 0, "Expert cache", _expertCache, "expert-cache: auto or an exact count of expert blobs in VRAM");
-        row = AddField(a, 2, row, "Resident budget (GiB)", _residentBudget, "resident-budget-gib: at most N GiB of experts in RAM");
-        row = AddField(a, 2, row, "Conversation cache (MiB)", _convCache, "conversation-cache-mib: RAM budget for parked conversations");
-        row = AddField(a, 2, row, "CPU workers", _poolWorkers, "pool-workers: CPU expert worker threads");
-        row = AddField(a, 2, row, "Min. free VRAM (MiB)", _minFreeVram, "min-free-vram-mib: load an unloaded model only when this much VRAM is free");
+        row = AddField(a, 2, 0, "Expert Cache", _expertCache, "expert-cache: auto or an exact count of expert blobs in VRAM");
+        row = AddField(a, 2, row, "Resident Budget (GiB)", _residentBudget, "resident-budget-gib: at most N GiB of experts in RAM");
+        row = AddField(a, 2, row, "Conversation Cache (MiB)", _convCache, "conversation-cache-mib: RAM budget for parked conversations");
+        row = AddField(a, 2, row, "CPU Workers", _poolWorkers, "pool-workers: CPU expert worker threads");
+        row = AddField(a, 2, row, "Min. Free VRAM (MiB)", _minFreeVram, "min-free-vram-mib: load an unloaded model only when this much VRAM is free");
         var checks = Ui.Row(_fitMax, _debug, _requestLines);
         checks.WrapContents = true;
         checks.Margin = new Padding(0, 8, 0, 2);
@@ -431,7 +432,7 @@ public sealed partial class MainForm : Form
     {
         var card = new Card { Dock = DockStyle.Top, AutoSize = true };
         var g = Ui.Grid(1, 100);
-        g.Controls.Add(Ui.Heading("Native config file"), 0, 0);
+        g.Controls.Add(Ui.Heading("Native Config File"), 0, 0);
         var row = Ui.Grid(2, 100);
         row.Dock = DockStyle.Fill;
         row.Controls.Add(Ui.Framed(_jsonPath), 0, 0);
@@ -439,7 +440,7 @@ public sealed partial class MainForm : Form
         browse.Click += (_, _) => BrowseJson();
         row.Controls.Add(browse, 1, 0);
         g.Controls.Add(row, 0, 1);
-        var links = Ui.Row(Ui.Link("Open in editor", () => Ui.Open(_editor.JsonPath!)), Ui.Link("Show in folder", () => Ui.OpenFolderSelecting(_editor.JsonPath!)));
+        var links = Ui.Row(Ui.Link("Open in Editor", () => Ui.OpenConfig(_editor.JsonPath!)), Ui.Link("Show in Folder", () => Ui.OpenFolderSelecting(_editor.JsonPath!)));
         links.Enabled = false;
         _jsonPath.TextChanged += (_, _) => links.Enabled = File.Exists(_jsonPath.Text);
         links.Margin = new Padding(0, 6, 0, 10);
@@ -456,7 +457,7 @@ public sealed partial class MainForm : Form
     void ToggleAdvanced()
     {
         _advancedPanel.Visible = !_advancedPanel.Visible;
-        _advancedToggle.Text = _advancedPanel.Visible ? "Hide advanced settings" : "Show advanced settings";
+        _advancedToggle.Text = _advancedPanel.Visible ? "Hide Advanced Settings" : "Show Advanced Settings";
     }
 
     // ───────────────────────────── Profiles ─────────────────────────────
@@ -486,35 +487,41 @@ public sealed partial class MainForm : Form
     bool ConfirmDiscard()
     {
         if (!IsDirty()) return true;
-        int choice = Ui.Ask(this, "Unsaved changes", $"Save the changes to \"{_editor.Name}\"?", 0, "Save", "Don't save", "Cancel");
+        int choice = Ui.Ask(this, "Unsaved Changes", $"Save the changes to \"{_editor.Name}\"?", 0, "Save", "Don't Save", "Cancel");
         return choice == 1 || choice == 0 && SaveProfile();
     }
 
     void OnProfileSelected()
     {
-        if (_loadingEditor || _profileBox.SelectedItem is not Profile p) return;
+        if (_loadingEditor || _switching || _profileBox.SelectedItem is not Profile p) return;
         if (p.Id == _editor.Id) return;
-        if (!ConfirmDiscard())
-        {
-            _loadingEditor = true;
-            _profileBox.SelectedItem = _profileBox.Items.Cast<Profile>().FirstOrDefault(x => x.Id == _editor.Id);
-            _loadingEditor = false;
-            return;
-        }
-        OpenProfile(p);
+        _switching = true; // the list can report one choice twice; ask about it once
+        try { if (ConfirmDiscard()) OpenProfile(p); else ShowPicked(); }
+        finally { _switching = false; }
     }
+
+    bool _switching;
 
     void OpenProfile(Profile p)
     {
         _editor = p.Clone();
+        ShowPicked(); // saving the previous profile's edits first had put the picker back on it
+        LoadEditor();
         _store.Settings.LastProfileId = p.Id;
         _store.SaveSettings();
-        LoadEditor();
+    }
+
+    /// <summary>Makes the picker show the profile that is in the editor.</summary>
+    void ShowPicked()
+    {
+        _loadingEditor = true;
+        _profileBox.SelectedItem = _profileBox.Items.Cast<Profile>().FirstOrDefault(x => x.Id == _editor.Id);
+        _loadingEditor = false;
     }
 
     bool SaveProfile()
     {
-        if (!ValidateEditor(out var err)) { Ui.Tell(this, "Profile not saved", err!); return false; }
+        if (!ValidateEditor(out var err)) { Ui.Tell(this, "Profile Not Saved", err!); return false; }
         int i = _store.Profiles.FindIndex(p => p.Id == _editor.Id);
         if (i < 0) _store.Profiles.Add(_editor.Clone()); else _store.Profiles[i] = _editor.Clone();
         _store.SaveProfiles();
@@ -527,7 +534,7 @@ public sealed partial class MainForm : Form
     void NewProfile()
     {
         if (!ConfirmDiscard()) return;
-        var name = Prompt("New profile", "Profile name:", UniqueName("New profile"));
+        var name = Prompt("New Profile", "Profile Name:", UniqueName("New Profile"));
         if (name is null) return;
         var p = new Profile { Name = name, ModelPath = _editor.ModelPath };
         _store.Profiles.Add(p);
@@ -539,7 +546,8 @@ public sealed partial class MainForm : Form
 
     void SaveProfileAs()
     {
-        var name = Prompt("Save as", "New profile name:", UniqueName(_editor.Name + " copy"));
+        if (!ValidateEditor(out var err)) { Ui.Tell(this, "Profile Not Saved", err!); return; }
+        var name = Prompt("Save As", "New Profile Name:", UniqueName(_editor.Name + " Copy"));
         if (name is null) return;
         var copy = _editor.Clone();
         copy.Id = new Profile().Id;
@@ -556,7 +564,7 @@ public sealed partial class MainForm : Form
         if (SavedProfile() is not { } saved) return;
         var copy = saved.Clone();
         copy.Id = new Profile().Id; // new ID, so new launch file and separate totals
-        copy.Name = UniqueName(saved.Name + " copy");
+        copy.Name = UniqueName(saved.Name + " Copy");
         _store.Profiles.Add(copy);
         _store.SaveProfiles();
         ReloadProfiles(_editor.Id);
@@ -566,7 +574,7 @@ public sealed partial class MainForm : Form
     void RenameProfile()
     {
         if (SavedProfile() is not { } saved) return;
-        var name = Prompt("Rename profile", "Profile name:", saved.Name);
+        var name = Prompt("Rename Profile", "Profile Name:", saved.Name);
         if (name is null || name == saved.Name) return;
         saved.Name = name; // ID kept: launch file and native totals stay with it
         _editor.Name = name;
@@ -588,7 +596,7 @@ public sealed partial class MainForm : Form
     void EditNotes()
     {
         if (SavedProfile() is not { } saved) return;
-        var notes = Prompt("Profile notes", "Notes:", saved.Notes ?? "", multiline: true);
+        var notes = Prompt("Profile Notes", "Notes:", saved.Notes ?? "", multiline: true);
         if (notes is null) return;
         saved.Notes = notes.Length == 0 ? null : notes;
         _editor.Notes = saved.Notes;
@@ -601,15 +609,15 @@ public sealed partial class MainForm : Form
         if (SavedProfile() is not { } saved) return;
         if (_activeProfileId == saved.Id && _server.IsRunning)
         {
-            Ui.Tell(this, "Profile in use", "This profile is running. Stop Basalt before deleting it.");
+            Ui.Tell(this, "Profile in Use", "This profile is running. Stop Basalt before deleting it.");
             return;
         }
         if (_store.Profiles.Count == 1)
         {
-            Ui.Tell(this, "Last profile", "Caldera needs at least one profile.");
+            Ui.Tell(this, "Last Profile", "Caldera needs at least one profile.");
             return;
         }
-        if (Ui.Ask(this, "Delete profile", $"Delete the profile \"{saved.Name}\"?\n\nModel files and any native totals file are not deleted.", 1, "Delete", "Cancel") != 0) return;
+        if (Ui.Ask(this, "Delete Profile", $"Delete the profile \"{saved.Name}\"?\n\nModel files and any native totals file are not deleted.", 1, "Delete", "Cancel") != 0) return;
         _store.Profiles.Remove(saved);
         _store.SaveProfiles();
         _editor = new Profile { Id = "" };
@@ -795,7 +803,7 @@ public sealed partial class MainForm : Form
     {
         _profileTitle.Text = _editor.Name;
         bool dirty = IsDirty();
-        _unsaved.Text = dirty ? "Unsaved changes" : "";
+        _unsaved.Text = dirty ? "Unsaved Changes" : "";
         _discard.Visible = _saveProfile.Enabled = dirty;
         var g = _editor.Gui;
         int changed = new object?[] { g.MaxRunning, g.Gpu, g.PleIo, g.Drafter, g.ExpertCache, g.ConversationCacheMib, g.ResidentBudgetGib, g.PoolWorkers, g.Vision, g.ReasoningEffort, g.MinFreeVramMib }
@@ -808,7 +816,7 @@ public sealed partial class MainForm : Form
 
     void BrowseModel()
     {
-        using var d = new OpenFileDialog { Filter = "Basalt models (*.basalt)|*.basalt", Title = "Choose a model", InitialDirectory = _store.Settings.LibraryRoot ?? "" };
+        using var d = new OpenFileDialog { Filter = "Basalt models (*.basalt)|*.basalt", Title = "Choose a Model", InitialDirectory = _store.Settings.LibraryRoot ?? "" };
         if (d.ShowDialog(this) != DialogResult.OK) return;
         _editor.ModelPath = d.FileName;
         _loadingEditor = true;
@@ -819,7 +827,7 @@ public sealed partial class MainForm : Form
 
     void BrowseJson()
     {
-        using var d = new OpenFileDialog { Filter = "Native Basalt config (*.json)|*.json|All files (*.*)|*.*", Title = "Use a native JSON config" };
+        using var d = new OpenFileDialog { Filter = "Native Basalt config (*.json)|*.json|All files (*.*)|*.*", Title = "Use a Native JSON Config" };
         if (d.ShowDialog(this) != DialogResult.OK) return;
         _editor.JsonPath = d.FileName;
         _jsonPath.Text = d.FileName;
@@ -828,14 +836,14 @@ public sealed partial class MainForm : Form
 
     void ViewJson()
     {
-        if (!ReadEditor(out var err)) { Ui.Tell(this, "Fix the profile settings first", err!); return; }
+        if (!ReadEditor(out var err)) { Ui.Tell(this, "Fix the Profile Settings First", err!); return; }
         using var f = new Form
         {
-            Text = $"Generated config — {_editor.Name}", Size = new Size(620, 520), StartPosition = FormStartPosition.CenterParent,
+            Text = $"Generated Config — {_editor.Name}", Size = new Size(620, 520), StartPosition = FormStartPosition.CenterParent,
             ShowInTaskbar = false, MinimizeBox = false, MaximizeBox = false, SizeGripStyle = SizeGripStyle.Hide, Padding = new Padding(16),
         };
         Ui.Prepare(f);
-        var box = new OutputBox("Generated config") { WordWrap = false, BackColor = Theme.Window };
+        var box = new OutputBox("Generated Config") { WordWrap = false, BackColor = Theme.Window };
         box.Append((NativeConfig.Generate(_editor), Theme.Mono, Theme.Text));
         var note = Ui.Label("Plus on the command line: --host 0.0.0.0 --port " + _store.Settings.Port + " --api-key-file <app data>\\api-key.txt", Theme.Small, Theme.SubtleText);
         note.Dock = DockStyle.Bottom; note.Padding = new Padding(0, 8, 0, 0);
@@ -847,18 +855,18 @@ public sealed partial class MainForm : Form
 
     void ExportJson()
     {
-        if (!ReadEditor(out var err)) { Ui.Tell(this, "Fix the profile settings first", err!); return; }
-        using var d = new SaveFileDialog { Filter = "JSON (*.json)|*.json", FileName = MakeSafe(_editor.Name) + ".json", Title = "Export native JSON" };
+        if (!ReadEditor(out var err)) { Ui.Tell(this, "Fix the Profile Settings First", err!); return; }
+        using var d = new SaveFileDialog { Filter = "JSON (*.json)|*.json", FileName = MakeSafe(_editor.Name) + ".json", Title = "Export Native JSON" };
         if (d.ShowDialog(this) != DialogResult.OK) return;
         try { AppStore.WriteAtomic(d.FileName, NativeConfig.Generate(_editor)); Ui.Notice?.Invoke("Exported " + Path.GetFileName(d.FileName)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Ui.Tell(this, "JSON not exported", e.Message); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Ui.Tell(this, "JSON Not Exported", e.Message); }
     }
 
     static string MakeSafe(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
 
     void ResetGui()
     {
-        if (Ui.Ask(this, "Reset to Basalt's defaults", "Remove every tuning override (including the idle unload timeout) so Basalt uses its own defaults?\n\nThe model and profile stay the same.", 0, "Reset", "Cancel") != 0) return;
+        if (Ui.Ask(this, "Reset to Basalt's Defaults", "Remove every tuning override (including the idle unload timeout) so Basalt uses its own defaults?\n\nThe model and profile stay the same.", 0, "Reset", "Cancel") != 0) return;
         _editor.Gui = GuiSettings.UpstreamDefaults();
         LoadEditor();
     }
@@ -869,7 +877,7 @@ public sealed partial class MainForm : Form
     readonly Label _libraryLabel = Ui.Label("", Theme.Small, Theme.SubtleText);
     int _sortColumn; bool _sortDesc;
 
-    readonly FlatButton _useModel = Ui.Secondary("Use in profile"), _showModel = Ui.Secondary("Show in folder"), _changeFolder = Ui.Secondary("Change folder…");
+    readonly FlatButton _useModel = Ui.Secondary("Use in Profile"), _showModel = Ui.Secondary("Show in Folder"), _changeFolder = Ui.Secondary("Change Folder…");
 
     Control BuildModelsView()
     {
@@ -880,7 +888,7 @@ public sealed partial class MainForm : Form
         var head = Ui.Grid(2, 100);
         head.Margin = new Padding(0, 0, 0, 10);
         var title = Ui.Grid(1, 100);
-        title.Controls.Add(Ui.Label("Model library", Theme.Section), 0, 0);
+        title.Controls.Add(Ui.Label("Model Library", Theme.Section), 0, 0);
         _libraryLabel.AutoSize = false;
         _libraryLabel.AutoEllipsis = true;
         _libraryLabel.Height = 18;
@@ -920,10 +928,13 @@ public sealed partial class MainForm : Form
     {
         var root = _store.Settings.LibraryRoot;
         _libraryLabel.Text = string.IsNullOrEmpty(root) ? "No folder chosen yet" : $"{root}  ·  scanning…";
-        _changeFolder.Text = string.IsNullOrEmpty(root) ? "Choose folder…" : "Change folder…";
-        _models = string.IsNullOrEmpty(root) ? [] : await Task.Run(() => ModelLibrary.Scan(root));
+        _changeFolder.Text = string.IsNullOrEmpty(root) ? "Choose Folder…" : "Change Folder…";
+        // Off the UI thread: the drive may have to wake up first.
+        var (found, exists) = string.IsNullOrEmpty(root) ? ([], false) : await Task.Run(() => (ModelLibrary.Scan(root), Directory.Exists(root)));
+        if (root != _store.Settings.LibraryRoot) return; // another folder was chosen meanwhile
+        _models = found;
         _libraryLabel.Text = string.IsNullOrEmpty(root) ? "No folder chosen yet"
-            : !Directory.Exists(root) ? $"{root}  ·  folder not found"
+            : !exists ? $"{root}  ·  folder not found"
             : $"{root}  ·  {_models.Count} model{(_models.Count == 1 ? "" : "s")}";
         _modelList.EmptyText = string.IsNullOrEmpty(root) ? "Choose the folder that holds your .basalt models." : "No .basalt files in this folder.";
         FillModelList();
@@ -992,6 +1003,7 @@ public sealed partial class MainForm : Form
         var r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
         _store.Settings.WindowBounds = [r.X, r.Y, r.Width, r.Height];
         _store.Settings.WindowMaximized = WindowState == FormWindowState.Maximized;
-        _store.SaveSettings();
+        try { _store.SaveSettings(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // must not keep Caldera from closing
     }
 }

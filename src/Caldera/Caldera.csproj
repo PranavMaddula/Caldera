@@ -13,11 +13,15 @@
     <ApplicationUseCompatibleTextRendering>false</ApplicationUseCompatibleTextRendering>
     <AssemblyName>Caldera</AssemblyName>
     <RootNamespace>Caldera</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <ApplicationIcon>Caldera.ico</ApplicationIcon>
     <Product>Caldera</Product>
     <Description>Lightweight desktop control for Basalt</Description>
     <Copyright>GPL-3.0</Copyright>
+    <!-- A small, mostly idle app: no background GC thread, no profiling of code that is about to be optimized, no translated .NET messages. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- Application.SetColorMode is marked experimental in .NET 10 WinForms; the spec calls for it. -->
     <!-- WFO1000: designer serialization; this app builds its UI in code and uses no designer. -->
     <NoWarn>$(NoWarn);WFO5001;WFO1000</NoWarn>

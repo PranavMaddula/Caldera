@@ -6,13 +6,13 @@ public sealed class SettingsForm : Form
     readonly AppStore _store;
     readonly bool _running;
     readonly ToolTip _tips = new();
-    readonly TextBox _exe = new() { Dock = DockStyle.Fill, AccessibleName = "Basalt executable" };
-    readonly TextBox _workDir = new() { Dock = DockStyle.Fill, PlaceholderText = "release root (parent of bin)", AccessibleName = "Working directory override" };
-    readonly TextBox _python = new() { Dock = DockStyle.Fill, PlaceholderText = "Basalt's own discovery (.venv)", AccessibleName = "Python executable override" };
-    readonly TextBox _paths = new() { Dock = DockStyle.Fill, Multiline = true, Height = 54, AccessibleName = "Additional PATH directories" };
-    readonly TextBox _port = new() { MaxLength = 5, AccessibleName = "API port" };
-    readonly TextBox _key = new() { Dock = DockStyle.Fill, UseSystemPasswordChar = true, AccessibleName = "API key" };
-    readonly TextBox _library = new() { Dock = DockStyle.Fill, AccessibleName = "Model library folder" };
+    readonly TextBox _exe = new() { Dock = DockStyle.Fill, AccessibleName = "Basalt Executable" };
+    readonly TextBox _workDir = new() { Dock = DockStyle.Fill, PlaceholderText = "release root (parent of bin)", AccessibleName = "Working Directory Override" };
+    readonly TextBox _python = new() { Dock = DockStyle.Fill, PlaceholderText = "Basalt's own discovery (.venv)", AccessibleName = "Python Executable Override" };
+    readonly TextBox _paths = new() { Dock = DockStyle.Fill, Multiline = true, Height = 54, AccessibleName = "Additional PATH Directories" };
+    readonly TextBox _port = new() { MaxLength = 5, AccessibleName = "API Port" };
+    readonly TextBox _key = new() { Dock = DockStyle.Fill, UseSystemPasswordChar = true, AccessibleName = "API Key" };
+    readonly TextBox _library = new() { Dock = DockStyle.Fill, AccessibleName = "Model Library Folder" };
     readonly DropDown _appearance = new() { Width = 160, MinimumSize = new Size(160, 0), AccessibleName = "Appearance" };
 
     readonly ToggleSwitch _withWindows = Check("Start Caldera when I sign in to Windows"), _minimized = Check("Start minimized to the notification area"),
@@ -26,6 +26,7 @@ public sealed class SettingsForm : Form
         _running = running;
         Text = "Settings";
         Ui.Prepare(this);
+        FormClosed += (_, _) => _tips.Dispose();
         FormBorderStyle = FormBorderStyle.Sizable;
         MinimizeBox = MaximizeBox = false;
         SizeGripStyle = SizeGripStyle.Hide;
@@ -61,10 +62,10 @@ public sealed class SettingsForm : Form
             stack.Controls.Add(note);
         }
 
-        stack.Controls.Add(Section("Basalt installation", g =>
+        stack.Controls.Add(Section("Basalt Installation", g =>
         {
             Field(g, "Executable", PathRow(_exe, BrowseExe), "bin\\basalt.exe in an existing release");
-            Field(g, "Working directory", PathRow(_workDir, () => BrowseFolder(_workDir)), "Only if the release layout needs it");
+            Field(g, "Working Directory", PathRow(_workDir, () => BrowseFolder(_workDir)), "Only if the release layout needs it");
             Field(g, "Python", PathRow(_python, BrowsePython), "Optional: an existing python.exe, passed as --python");
             Field(g, "Additional PATH", Ui.Framed(_paths), "Optional: one folder per line, prepended to Basalt's PATH (e.g. the CUDA 13 runtime folder)");
             var hint = Ui.Label("Without the CUDA 13 runtime on PATH, basalt.exe exits at once with code 0xC0000135. If that DLL folder is not on your user PATH, add it here, e.g. <release>\\.venv\\Lib\\site-packages\\nvidia\\cu13\\bin\\x86_64.", Theme.Small, Theme.SubtleText);
@@ -72,18 +73,18 @@ public sealed class SettingsForm : Form
             Wide(g, hint);
         }, lockedWhileRunning: true));
 
-        stack.Controls.Add(Section("Network and API key", g =>
+        stack.Controls.Add(Section("Network and API Key", g =>
         {
             Field(g, "Port", Ui.Framed(_port, 76), "Basalt always listens on 0.0.0.0 (this PC and your LAN)");
             var show = Ui.Icon("\uE7B3", "Show or hide the key", _tips);
             show.Click += (_, _) => _key.UseSystemPasswordChar = !_key.UseSystemPasswordChar;
-            var regen = Ui.Secondary("Generate new");
+            var regen = Ui.Secondary("Generate New");
             regen.Margin = new Padding(6, 0, 0, 0);
             regen.Click += (_, _) => { _key.Text = "cal-" + Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)); _key.UseSystemPasswordChar = false; };
             var keyRow = Ui.Grid(3, 100);
             keyRow.Dock = DockStyle.Fill;
             keyRow.Controls.Add(Ui.Framed(_key), 0, 0); keyRow.Controls.Add(show, 1, 0); keyRow.Controls.Add(regen, 2, 0);
-            Field(g, "API key", keyRow, "Sent as --api-key-file; required by clients as a Bearer token");
+            Field(g, "API Key", keyRow, "Sent as --api-key-file; required by clients as a Bearer token");
             var warn = Ui.Label("Traffic is unencrypted HTTP for a trusted home network. Firewall rules are managed in Windows, not here.", Theme.Small, Theme.SubtleText);
             warn.MaximumSize = new Size(600, 0);
             Wide(g, warn);
@@ -91,10 +92,10 @@ public sealed class SettingsForm : Form
 
         stack.Controls.Add(Section("Models", g =>
         {
-            Field(g, "Library folder", PathRow(_library, () => BrowseFolder(_library)), "Scanned for .basalt files on startup, on change and on Refresh");
+            Field(g, "Library Folder", PathRow(_library, () => BrowseFolder(_library)), "Scanned for .basalt files on startup, on change and on Refresh");
         }, lockedWhileRunning: false));
 
-        stack.Controls.Add(Section("Startup and power", g =>
+        stack.Controls.Add(Section("Startup and Power", g =>
         {
             foreach (var c in new[] { _withWindows, _minimized, _autoBasalt, _awake }) Wide(g, c);
             _tips.SetToolTip(_awake, "Also applies while the model is unloaded. The display can still turn off.");
@@ -103,7 +104,7 @@ public sealed class SettingsForm : Form
         stack.Controls.Add(Section("Appearance", g =>
         {
             Field(g, "Theme", _appearance, "Applies the next time Caldera opens");
-            Wide(g, Ui.Link("Open application data folder", () => Ui.Open(_store.Root)));
+            Wide(g, Ui.Link("Open Application Data Folder", () => Ui.Open(_store.Root)));
         }, lockedWhileRunning: false));
 
         scroll.Controls.Add(stack);
@@ -188,14 +189,14 @@ public sealed class SettingsForm : Form
 
     public static string? PickEngine(IWin32Window owner, string? current)
     {
-        using var d = new OpenFileDialog { Filter = "basalt.exe|basalt.exe|Executables (*.exe)|*.exe", Title = "Choose the Basalt executable (bin\\basalt.exe)" };
+        using var d = new OpenFileDialog { Filter = "basalt.exe|basalt.exe|Executables (*.exe)|*.exe", Title = "Choose the Basalt Executable (bin\\basalt.exe)" };
         if (File.Exists(current)) d.InitialDirectory = Path.GetDirectoryName(current);
         return d.ShowDialog(owner) == DialogResult.OK ? d.FileName : null;
     }
 
     void BrowsePython()
     {
-        using var d = new OpenFileDialog { Filter = "python.exe|python.exe|Executables (*.exe)|*.exe", Title = "Choose an existing Python executable" };
+        using var d = new OpenFileDialog { Filter = "python.exe|python.exe|Executables (*.exe)|*.exe", Title = "Choose an Existing Python Executable" };
         if (d.ShowDialog(this) == DialogResult.OK) _python.Text = d.FileName;
     }
 
@@ -224,7 +225,7 @@ public sealed class SettingsForm : Form
         }
         if (problems.Count > 0)
         {
-            Ui.Tell(this, "Settings not saved", string.Join("\n\n", problems));
+            Ui.Tell(this, "Settings Not Saved", string.Join("\n\n", problems));
             return;
         }
         if (!_running)
@@ -242,8 +243,8 @@ public sealed class SettingsForm : Form
         s.StartBasaltOnOpen = _autoBasalt.Checked;
         s.PreventSleep = _awake.Checked;
         _store.SaveSettings();
-        try { if (_withWindows.Checked != DesktopIntegration.StartsWithWindows) DesktopIntegration.SetStartWithWindows(_withWindows.Checked); }
-        catch (Exception e) { Ui.Tell(this, "Startup not changed", $"The Startup shortcut could not be changed.\n\n{e.Message}"); }
+        try { if (_withWindows.Checked || DesktopIntegration.StartsWithWindows) DesktopIntegration.SetStartWithWindows(_withWindows.Checked); } // also when already on: this copy may be in a new folder
+        catch (Exception e) { Ui.Tell(this, "Startup Not Changed", $"The Startup shortcut could not be changed.\n\n{e.Message}"); }
         DialogResult = DialogResult.OK;
     }
 }

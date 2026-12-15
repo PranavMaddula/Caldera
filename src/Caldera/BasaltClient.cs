@@ -22,7 +22,11 @@ public sealed class BasaltClient : IDisposable
 
     public BasaltClient(int port, string key)
     {
-        _http = new HttpClient(new SocketsHttpHandler { UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(2) })
+        _http = new HttpClient(new SocketsHttpHandler
+        {
+            UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(2),
+            RequestHeaderEncodingSelector = (_, _) => Encoding.UTF8, // Basalt accepts keys beyond ASCII
+        })
         {
             BaseAddress = new Uri($"http://127.0.0.1:{port}"),
             Timeout = Timeout.InfiniteTimeSpan, // each call passes its own bound
@@ -43,9 +47,9 @@ public sealed class BasaltClient : IDisposable
         try
         {
             using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
-            var text = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            var json = await resp.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
             JsonNode? body = null;
-            try { body = string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text); } catch (System.Text.Json.JsonException) { }
+            try { body = JsonNode.Parse(json); } catch (System.Text.Json.JsonException) { } // empty or not JSON
             return new ApiResult((int)resp.StatusCode, body, resp.StatusCode == HttpStatusCode.Unauthorized ? "The API key was refused." : null);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new ApiResult(0, null, "Timed out."); }
@@ -180,10 +184,7 @@ public sealed class Snapshot
     public double? Generated => J.Num(Raw, "live", "generated");
 
     /// <summary>Most recent finished request (native order is newest last or first; pick by time).</summary>
-    public JsonNode? LastRequest =>
-        J.At(Raw, "requests") is JsonArray a && a.Count > 0
-            ? a.OrderByDescending(r => J.Num(r, "time") ?? 0).First()
-            : null;
+    public JsonNode? LastRequest => field ??= (J.At(Raw, "requests") as JsonArray)?.MaxBy(r => J.Num(r, "time") ?? 0);
 
     public double? TotalRequests => J.Num(Raw, "totals", "requests");
     public double? TotalPrompt => J.Num(Raw, "totals", "prompt");

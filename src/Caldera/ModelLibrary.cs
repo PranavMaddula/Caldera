@@ -19,16 +19,12 @@ public static class ModelLibrary
             AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System,
             MatchCasing = MatchCasing.CaseInsensitive,
         };
-        foreach (var path in Directory.EnumerateFiles(root, "*.basalt", options))
+        try
         {
-            try
-            {
-                var fi = new FileInfo(path);
+            foreach (var fi in new DirectoryInfo(root).EnumerateFiles("*.basalt", options)) // sizes and dates come with the listing
                 result.Add(new ModelFile(fi.FullName, Path.GetRelativePath(root, fi.FullName), fi.Length, fi.LastWriteTime));
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the drive went away: keep what was found
         result.Sort((a, b) => string.Compare(a.RelativePath, b.RelativePath, StringComparison.OrdinalIgnoreCase));
         return result;
     }

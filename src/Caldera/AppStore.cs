@@ -44,7 +44,7 @@ public sealed class GuiSettings
 public sealed class Profile
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
-    public string Name { get; set; } = "New profile";
+    public string Name { get; set; } = "New Profile";
     public bool Favorite { get; set; }
     public string? Notes { get; set; }
     public ProfileMode Mode { get; set; } = ProfileMode.Gui;
@@ -108,7 +108,7 @@ public sealed class AppStore
     public Settings Settings { get; private set; } = new();
     public List<Profile> Profiles { get; private set; } = [];
 
-    /// <summary>Problems met while loading, shown to the user once; the defaults are used instead.</summary>
+    /// <summary>Damaged files met while loading, shown to the user once; the defaults are used instead.</summary>
     public List<string> LoadErrors { get; } = [];
 
     public AppStore(string? root = null)
@@ -116,20 +116,40 @@ public sealed class AppStore
         Root = root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Caldera");
     }
 
+    /// <summary>Throws an IOException or UnauthorizedAccessException when a file is there but cannot be opened: starting with defaults would replace it.</summary>
     public void Load()
     {
         Directory.CreateDirectory(Root);
         Settings = Read<Settings>(SettingsPath) ?? new Settings();
+        Settings.ExtraPathDirs ??= [];
+        Settings.ModelEfforts ??= [];
         Profiles = Read<List<Profile>>(ProfilesPath) ?? [];
+        Repair(Profiles);
+    }
+
+    /// <summary>Fills what an edited or imported file may lack. The ID names the launch file, so only plain, unique ones are kept.</summary>
+    static void Repair(List<Profile> profiles)
+    {
+        profiles.RemoveAll(p => p is null);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in profiles)
+        {
+            p.Gui ??= new GuiSettings();
+            if (string.IsNullOrWhiteSpace(p.Name)) p.Name = "Profile";
+            if (string.IsNullOrEmpty(p.Id) || !p.Id.All(char.IsAsciiLetterOrDigit) || !seen.Add(p.Id)) p.Id = new Profile().Id;
+        }
     }
 
     T? Read<T>(string path) where T : class
     {
         if (!File.Exists(path)) return null;
-        try { return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json); }
-        catch (Exception e)
+        var text = File.ReadAllText(path);
+        try { return JsonSerializer.Deserialize<T>(text, Json); }
+        catch (JsonException e)
         {
-            LoadErrors.Add($"{Path.GetFileName(path)} could not be read ({e.Message}). Defaults are in use; the file is left as it was until the next save.");
+            var kept = path + ".damaged";
+            File.Copy(path, kept, overwrite: true);
+            LoadErrors.Add($"{Path.GetFileName(path)} is damaged, so defaults are in use. The old file was kept as {Path.GetFileName(kept)}.\n\n{e.Message}");
             return null;
         }
     }
@@ -141,7 +161,11 @@ public sealed class AppStore
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, text); // UTF-8 without BOM: Basalt rejects a BOM in config files
+        using (var f = File.Create(tmp))
+        {
+            f.Write(System.Text.Encoding.UTF8.GetBytes(text)); // no BOM: Basalt rejects one in config files
+            f.Flush(flushToDisk: true); // before the rename, so a power cut cannot leave an empty file
+        }
         File.Move(tmp, path, overwrite: true);
     }
 
@@ -165,14 +189,7 @@ public sealed class AppStore
         var b = JsonSerializer.Deserialize<Backup>(json, Json);
         if (b is not { CalderaBackup: 1, Settings: { } s, Profiles: { Count: > 0 } profiles }) throw new JsonException("This is not a Caldera preferences file.");
         if (s.Port is < 1 or > 65535) throw new JsonException($"The port {s.Port} is not valid.");
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var p in profiles)
-        {
-            p.Gui ??= new GuiSettings();
-            if (string.IsNullOrWhiteSpace(p.Name)) p.Name = "Profile";
-            // The ID names the launch file, so only plain, unique ones are kept.
-            if (string.IsNullOrEmpty(p.Id) || !p.Id.All(char.IsAsciiLetterOrDigit) || !seen.Add(p.Id)) p.Id = new Profile().Id;
-        }
+        Repair(profiles);
         s.EnginePath = Settings.EnginePath;
         s.WorkingDirOverride = Settings.WorkingDirOverride;
         s.PythonPath = Settings.PythonPath;
@@ -189,14 +206,10 @@ public sealed class AppStore
 
     // ---- API key ----
 
-    /// <summary>Returns the persistent key, generating one on first use.</summary>
+    /// <summary>Returns the persistent key (the file's first line, as Basalt reads it), generating one on first use.</summary>
     public string GetOrCreateApiKey()
     {
-        if (File.Exists(KeyPath))
-        {
-            var existing = File.ReadAllText(KeyPath).Trim();
-            if (ValidateKey(existing) is null) return existing;
-        }
+        if (File.Exists(KeyPath) && File.ReadLines(KeyPath).FirstOrDefault()?.Trim() is { Length: > 0 } existing) return existing;
         var key = "cal-" + Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
         WriteAtomic(KeyPath, key + "\n");
         return key;

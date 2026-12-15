@@ -38,7 +38,13 @@ public class Card : Panel
 /// <summary>A label without the standard one's inner offset (it grows with the font), so text of every size shares one left edge.</summary>
 public sealed class TextLabel : Label
 {
+    /// <summary>Sizes by width. Nested tables ask many times per layout, and one changed figure arranges its whole page.</summary>
+    readonly Dictionary<(int Width, TextFormatFlags), Size> _measured = [];
+
     public TextLabel() => UseMnemonic = false;
+
+    protected override void OnTextChanged(EventArgs e) { _measured.Clear(); base.OnTextChanged(e); }
+    protected override void OnFontChanged(EventArgs e) { _measured.Clear(); base.OnFontChanged(e); }
 
     TextFormatFlags Flags => TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix
         | (AutoEllipsis ? TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis : TextFormatFlags.WordBreak)
@@ -49,7 +55,12 @@ public sealed class TextLabel : Label
     {
         int width = proposed.Width > 1 ? proposed.Width : int.MaxValue; // containers ask with 0 or 1 for "no limit"
         if (MaximumSize.Width > 0) width = Math.Min(width, MaximumSize.Width);
-        var s = TextRenderer.MeasureText(Text.Length == 0 ? " " : Text, Font, new Size(width - Padding.Horizontal, int.MaxValue), Flags);
+        var key = (width - Padding.Horizontal, Flags);
+        if (!_measured.TryGetValue(key, out var s))
+        {
+            if (_measured.Count >= 8) _measured.Clear(); // widths met while the window was being resized
+            _measured[key] = s = TextRenderer.MeasureText(Text.Length == 0 ? " " : Text, Font, new Size(key.Item1, int.MaxValue), key.Item2);
+        }
         return Ui.Constrain(this, s.Width + 1 + Padding.Horizontal, s.Height + Padding.Vertical);
     }
 
@@ -69,7 +80,7 @@ public sealed class MetricTile : Card
     double?[] _samples = [];
 
     /// <summary>Fixed top of the graph (100 for percentages, the total for memory); otherwise the highest sample.</summary>
-    public double? Max { get; set; }
+    public double? Max { get; set { if (field != value) { field = value; Invalidate(); } } }
 
     public MetricTile(string title)
     {
@@ -82,6 +93,7 @@ public sealed class MetricTile : Card
     /// <summary>Muted values say that there is no reading, so they do not compete with real figures.</summary>
     public void Set(string value, string caption, double?[] samples, bool muted = false)
     {
+        if (_value == value && _caption == caption && _muted == muted && _samples.AsSpan().SequenceEqual(samples)) return;
         (_value, _caption, _samples, _muted) = (value, caption, samples, muted);
         AccessibleName = $"{_title}: {value} {caption}".Trim();
         Invalidate();

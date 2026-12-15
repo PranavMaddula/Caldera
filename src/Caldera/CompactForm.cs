@@ -8,7 +8,7 @@ public sealed class CompactForm : Form
 
     public CompactForm(AppStore store)
     {
-        Text = "Caldera monitor";
+        Text = "Caldera Monitor";
         Ui.Prepare(this);
         FormBorderStyle = FormBorderStyle.Sizable; // tool windows get an undersized close button
         MinimizeBox = MaximizeBox = false;
