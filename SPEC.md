@@ -24,7 +24,7 @@ Out of scope: additional inference engines, engine forks, model downloads or onl
 
 ## 2. Desktop experience and defaults
 
-Use one main WinForms window, standard controls, and ordinary resizable layout. Exact layout is left to implementation, subject to the UX requirements below; no custom docking or styling framework. The dashboard includes existing engine location and status, model and profile selection, launch configuration, server controls, live status and metrics, copyable connection details, Test Chat, Open Basalt Console, Logs and Settings. Remember the last selected profile and window size/position (restore on a visible screen).
+Use one main WinForms window, standard controls, and ordinary resizable layout. Exact layout is left to implementation, subject to the UX requirements below; no custom docking or styling framework. The dashboard includes existing engine location and status, model and profile selection, launch configuration, server controls, live status and metrics, copyable connection details, Chat, Open Basalt Console, Logs and Settings. Remember the last selected profile and window size/position (restore on a visible screen). The profile picker is in the top bar and the profile editor (GUI Builder or JSON File) has its own tab; the top bar shows when edits need a restart.
 
 ### UI design and usability (core release requirement)
 
@@ -87,7 +87,7 @@ Two explicit modes, with no merging or synchronization:
 
 ### GUI Builder (default)
 
-Select one local model. Expose common native settings: context size, KV cache type, RAM/VRAM reserves, speculative window (`spec`), lazy loading and idle unload. Default immediate load and 900-second idle unload; disable by omitting the timeout. Optional custom API model alias (otherwise upstream model identifier). Advanced section: parallel requests, single GPU index, PLE storage, drafter selection, expert cache, conversation cache, resident expert budget, CPU workers, vision, reasoning effort, fit-max-tokens, minimum free VRAM before load, verbose logging/request summaries. Use upstream defaults (omit unset values); use native option names and units. No model-specific rules engine, memory planner or tuning wizard. Let Basalt reject unsupported values. Multi-GPU modes and other options not exposed in the builder can use JSON File mode; no multi-GPU planner. Reset GUI Settings to Upstream Defaults removes tuning overrides, including the convenience idle timeout; new profiles still default to 15 minutes. Preserve model selection and profile identity on reset.
+Select one local model. Expose common native settings: context size, KV cache type, RAM/VRAM reserves, speculative window (`spec`), lazy loading and idle unload. Default immediate load and 900-second idle unload; disable by omitting the timeout. Optional custom API model alias (otherwise upstream model identifier). Advanced section: parallel requests, single GPU index, n-gram (PLE) table storage, drafter selection, expert cache, conversation cache, resident expert budget, CPU workers, vision, reasoning effort (see §6), fit-max-tokens, minimum free VRAM before load, verbose logging/request summaries. Use upstream defaults (omit unset values); use native option names and units. No model-specific rules engine, memory planner or tuning wizard. Let Basalt reject unsupported values. Multi-GPU modes and other options not exposed in the builder can use JSON File mode; no multi-GPU planner. Reset GUI Settings to Upstream Defaults removes tuning overrides, including the convenience idle timeout; new profiles still default to 15 minutes. Preserve model selection and profile identity on reset.
 
 Generate native version-2 JSON for the selected model with an absolute model path. View Generated JSON and Export Native JSON use editor values without overwriting the running file. Save the launch config when starting. Use a stable generated file per profile, not a new random file each launch. Copy Launch Command shows the actual/most recent launch command (or a clearly labeled preview using an existing exported config), including working directory and any explicit Python/PATH launch overrides; do not claim a bare executable command is self-contained. Reference the key file, not its contents.
 
@@ -111,7 +111,7 @@ Generate a persistent nonempty API key and use Basalt's `--api-key-file` for bot
 
 Display local/LAN endpoint, OpenAI base `/v1`, Anthropic base as supported, and registered API model identifier. Copy individual/combined connection details, example cURL and PowerShell commands, OpenAI/Anthropic environment variables. Explicit clipboard actions can contain the key when labeled; ordinary logs must not. Show connectivity/authentication from existing polling, no separate test button. Open Basalt Console launches the loopback URL in default browser (native key/login flow); Open Native Request Monitor opens `/api-monitor` for v0.7.3. Open API Documentation links to upstream documentation for the installed release when known, otherwise the upstream documentation; use a native docs page only if actually supported. No embedded browser or duplicated console.
 
-## 6. Monitoring, logs and Test Chat
+## 6. Monitoring, logs and Chat
 
 **Telemetry:** one shared async polling loop, no overlapping requests. Poll native `/metrics` approximately once per second while either main dashboard or compact monitor is visible and Basalt is running; `/health` for startup/fallback. Request JSON from `/metrics` (not Prometheus text). Bounded HTTP timeouts for polling and model controls, separate from long-running chat; discard stale responses after Stop/Restart. Treat the native authentication failure separately from the model loading state. Render six 60-second sparklines (GPU utilization, VRAM, CPU, system RAM, prefill and generation throughput) with native drawing and fixed-size in-memory samples; reuse native history where convenient. Missing/stale data is N/A or a gap, not zero. Do not plot last-request throughput as current throughput. Slow the same loop to about five seconds when both views are hidden to support tray status/notifications; suspend graph drawing and sampling. Clear history on restart and either clear or show gaps after resuming. Stop polling when the server stops. No separate telemetry pipeline, SSE client, charting library, disk history or exports.
 
@@ -121,7 +121,9 @@ Display local/LAN endpoint, OpenAI base `/v1`, Anthropic base as supported, and 
 
 **Logs:** bounded in-memory text for engine stdout/stderr, last 1,000 lines plus a modest size cap. Clear, Copy, Save Logs to a user-selected text file; show last error, Copy Last Error and exit code. Native verbose/request-summary options only. No log framework, automatic file logging, rotation, tracing or separate prompt capture. Clear affects manager buffer only. Basalt can write its own native logs/cache/sidecars; this is not a guarantee of zero disk writes by upstream.
 
-**Test Chat:** one temporary plain-text conversation, one request in flight, direct native OpenAI-compatible HTTP API. Send, Stop/Cancel, Clear, Regenerate last assistant reply, Copy response/conversation and explicit Save Conversation to Text; optional system prompt, reasoning effort, temperature and max output tokens. Omit unset options. Stream and show separate reasoning only if straightforward with actual native response; non-streaming is acceptable. Display native response usage/timings when directly available, no client-side timing reconstruction. Count Tokens uses native `/tokenize` on explicit request (send `parse_special: false` for literal text), for plain text only (not exact templated chat tokens); no per-keystroke calls or counting while unloaded. Sending can trigger lazy load. Use registered model ID; clear conversation on active profile/model change or restart. Bound transcript memory. Cancellation cancels client request, not a guarantee of immediate server cancellation. No raw JSON request interface, local tokenizer, Markdown renderer, attachments, saved chats, agents or benchmark implementation. If a chat convenience becomes complex, omit it and use Basalt's existing console instead.
+**Chat:** one temporary plain-text conversation, one request in flight, direct native OpenAI-compatible HTTP API. Send, Stop/Cancel, Clear, Regenerate last assistant reply, Copy response/conversation and explicit Save Conversation to Text; optional system prompt, reasoning effort, temperature and max output tokens. Omit unset options. Stream and show separate reasoning only if straightforward with actual native response; non-streaming is acceptable. Display native response usage/timings when directly available, no client-side timing reconstruction. Count Tokens uses native `/tokenize` on explicit request (send `parse_special: false` for literal text), for plain text only (not exact templated chat tokens); no per-keystroke calls or counting while unloaded. Sending can trigger lazy load. Use registered model ID; clear conversation on active profile/model change or restart. Bound transcript memory. Cancellation cancels client request, not a guarantee of immediate server cancellation. No raw JSON request interface, local tokenizer, Markdown renderer, attachments, saved chats, agents or benchmark implementation. If a chat convenience becomes complex, omit it and use Basalt's existing console instead.
+
+**Reasoning levels:** Chat and the GUI Builder offer only levels that differ for the model, plus Default. Read them from the snapshot's `supported_efforts` and drop aliases by comparing the prompts `/apply-template` renders, once per run; fall back to the reported list. Remember them per model in `settings.json` (not in exports) so the GUI Builder can list them while stopped. Before a model's first run, offer Default and Off. Keep and mark a saved level that is not listed. No built-in table of models.
 
 ## 7. Storage, packaging and code reuse
 
@@ -129,7 +131,7 @@ One WinForms process using normal .NET APIs and minimal Windows interop. Suggest
 
 ```text
 %LOCALAPPDATA%\Caldera\
-    settings.json
+    settings.json            # preferences; reasoning levels seen per model
     profiles.json
     api-key.txt
     launch\
@@ -181,11 +183,12 @@ Example GUI-generated JSON (illustrative, not a tuning recommendation):
 | `GET /metrics` | Primary snapshot: `live`, `engine`, `hardware`, `history`, `requests`, `conversation`, `totals`, `best`, expert data when present |
 | `GET /v1/models`, `GET /v1/status` | Registered ID and status if needed (not separate recurring metric collectors) |
 | `POST /v1/load`, `POST /v1/unload` | Native model actions, body `{"model":"<registered ID>"}` |
-| `POST /v1/chat/completions` | Plain test chat |
+| `POST /v1/chat/completions` | Chat |
+| `POST /apply-template` | Rendered prompt per reasoning level, to find aliases; neither generates nor loads the model |
 | `POST /tokenize` | `{"content":"<text>","parse_special":false}`; count returned token IDs |
 | `/`, `/api-monitor` | Native browser console and request monitor |
 
-Use `Authorization: Bearer <key>` for authenticated calls. Interpret fields only when present; see tagged `serve/web/app.js` and `serve/web/topbar.js` for actual native behavior. Do not invent API routes, derive unsupported metrics, or add fallback collectors. Native browser console remains the escape hatch for advanced use.
+Use `Authorization: Bearer <key>` for authenticated calls. Interpret fields only when present; see tagged `serve/web/app.js` and `serve/web/topbar.js` for actual native behavior. `/v1/unload` can return HTTP 200 without unloading (for example `status: "unsupported"` from the mock engine), so check `status`. Config files must be UTF-8 without a BOM. Do not invent API routes, derive unsupported metrics, or add fallback collectors. Native browser console remains the escape hatch for advanced use.
 
 ## 10. Post-launch roadmap (not v1.0 requirements)
 

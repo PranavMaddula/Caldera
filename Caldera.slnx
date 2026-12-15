@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Caldera/Caldera.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Caldera.Tests/Caldera.Tests.csproj" />
+  </Folder>
+</Solution>

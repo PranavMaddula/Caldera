@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationVisualStyles>true</ApplicationVisualStyles>
+    <ApplicationUseCompatibleTextRendering>false</ApplicationUseCompatibleTextRendering>
+    <AssemblyName>Caldera</AssemblyName>
+    <RootNamespace>Caldera</RootNamespace>
+    <Version>1.0.0</Version>
+    <ApplicationIcon>Caldera.ico</ApplicationIcon>
+    <Product>Caldera</Product>
+    <Description>Lightweight desktop control for Basalt</Description>
+    <Copyright>GPL-3.0</Copyright>
+    <!-- Application.SetColorMode is marked experimental in .NET 10 WinForms; the spec calls for it. -->
+    <!-- WFO1000: designer serialization; this app builds its UI in code and uses no designer. -->
+    <NoWarn>$(NoWarn);WFO5001;WFO1000</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Caldera.Tests" />
+  </ItemGroup>
+
+</Project>

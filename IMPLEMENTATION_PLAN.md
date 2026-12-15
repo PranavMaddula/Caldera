@@ -1,7 +1,7 @@
 # Caldera — implementation plan
 
 **Target:** v1.0 operational release · Windows 11 x64 · C# / WinForms / .NET 10 LTS  
-**Status:** not started  
+**Status:** Phases 1–3 implemented and packaged locally as 1.0.0, with three rounds of owner review applied. No release published. Open: LAN check from another device and display scaling above 100% (see *Not tested*).  
 **Authority:** [SPEC.md](SPEC.md); shared working rules in [AGENTS.md](AGENTS.md).
 
 This is a practical build sequence, not a formal milestone qualification framework. Keep each phase small, build and test as work proceeds, and update the checklist with actual results. No mandatory PR reviews, CI pipeline, acceptance dossier or extensive test infrastructure.
@@ -10,11 +10,27 @@ This is a practical build sequence, not a formal milestone qualification framewo
 
 Goal: establish a repeatable launch of an existing Basalt installation before building the GUI.
 
-- [ ] Inspect the Windows host, .NET 10 SDK, existing stable Basalt installation and available owner-selected `.basalt` models. Record the tested release and necessary executable, working directory, Python and PATH override conventions; keep private machine paths outside Git.
-- [ ] If no usable engine exists, report the prerequisite. With owner approval, prepare a test installation separately using the installed release's official instructions. Do not write application provisioning code or download models.
-- [ ] In an owner-approved GPU test window, launch with a temporary native configuration, throwaway API key file and available test port. Verify health versus loaded state, authenticated model discovery, native metrics and one small actual inference.
-- [ ] Exercise native load/unload, lazy loading and a short idle-unload timeout. Confirm normal stop and GPU/resource release; capture any limitations. Check the CLI option precedence and actual response fields used by the spec. Native mock-engine mode may accelerate additional checks if straightforward.
-- [ ] Document the verified manual launch and prerequisite guidance in the README. Clean up test-owned processes and temporary files; retain no credentials or private prompts in the repository.
+- [x] Inspect the Windows host, .NET 10 SDK, existing stable Basalt installation and available owner-selected `.basalt` models. Record the tested release and necessary executable, working directory, Python and PATH override conventions; keep private machine paths outside Git.
+- [x] If no usable engine exists, report the prerequisite. (Engine present; not needed.)
+- [x] Launch the real model with a temporary native configuration, throwaway API key file and available test port. Verify health versus loaded state, authenticated model discovery, native metrics and one small actual inference. *(Gemma 4 12B, the owner's choice for testing.)*
+- [x] Exercise native load/unload, lazy loading and a short idle-unload timeout against the real model; confirm VRAM release on stop.
+- [x] Document the verified manual launch and prerequisite guidance in the README. Clean up test-owned processes and temporary files; retain no credentials or private prompts in the repository.
+
+### Phase 1 findings (2026-12-14, Basalt v0.7.3)
+
+- **.NET:** SDK 10.0.405 installed user-local (`%LOCALAPPDATA%\Microsoft\dotnet`, no PATH change). Use the full path or set `DOTNET_ROOT` for dev runs.
+- **Launch:** `<root>\bin\basalt.exe serve --config <abs> --host 0.0.0.0 --port <p> --api-key-file <abs>` with working directory `<root>`. Basalt finds `<root>\.venv\Scripts\python.exe` on its own, so no `--python` is needed. Process tree: `basalt.exe` → `conhost.exe` + `python.exe` (venv launcher) → `python.exe`.
+- **CUDA DLLs:** this install gets cudart/cuBLAS from the pip wheel dir `<root>\.venv\Lib\site-packages\nvidia\cu13\bin\x86_64`, which is not on the user or machine PATH. Without it `basalt.exe` exits at once with code `-1073741515` (0xC0000135) and prints nothing. Prepending it through Caldera's optional *Additional PATH directories* fixes this (verified). Caldera explains this exit code in plain words.
+- **Config files:** a UTF-8 BOM is rejected (`not valid JSON: Unexpected UTF-8 BOM`). Write without a BOM (the .NET default).
+- **Precedence:** a CLI `--port` overrides config `server.port` (verified). Unknown server keys are refused (`server.bogus: not a server option`, exit 2); bad value types give an argparse error, exit 2. When several `error:` lines are printed, the first is the specific cause and the last a summary (`no model passed its checks`), so Caldera shows the first. `--mock-engine` with `--config` skips model and engine-flag checks, so engine-key validation needs the real engine.
+- **Occupied port:** Basalt exits 2 with `[server] error: port N is in use`. Caldera's pre-check catches this first.
+- **Auth:** `/v1/*`, `/metrics`, `/tokenize` and `/v1/status` return 401 without the key. `/health`, `/` and `/api-monitor` are public.
+- **API shapes:** `/health` has `loaded`, `loading`, `percent`, `model`, `max_context`. `/metrics` JSON has `engine`, `live.state` (`loading|reading|generating|unloaded|asleep|idle`), `live.load`, `requests[]`, `best`, `totals` (`since`, `requests`, `prompt`, `written`, …), `hardware` (`gpus[].util/mem_used/mem_total/temp/power/...`, `cpu`, `ram_used/ram_total`), `hardware_static` (driver, cuda) and `history` (`tok_s`, `prefill_tok_s_mean`, `gpus[].util/mem_used`, 60 samples; no CPU/RAM history), plus `models[]`. The model id is `models[].id` (the mock reports the file name). `/v1/unload` on the mock returns HTTP 200 with `status: "unsupported"`, so check the body. `/v1/load` blocks until loaded. Chat responses carry `usage` and `reasoning_content`; streaming sends `reasoning_content` deltas. The mock sends no `timings`. `/tokenize` → `{"tokens":[…]}`.
+- **Totals:** `"totals-file": "off"` writes no sidecar. Omitting the key creates `<config>.totals.json` next to the config (verified).
+- **Stop:** `Process.Kill(entireProcessTree: true)` ended all three descendants within about 20 ms and released the port (dev-time PID check only). Mock mode created no GPU compute context (the Basalt tree was absent from `nvidia-smi` compute apps; VRAM was unchanged within desktop noise).
+- **Real model (Gemma 4 12B FP8, 13.4 GiB):** `/health` answers 503 `starting` for about 1.5 s, then reports loading; loaded after about 6 s. VRAM went from about 1.0 to 14.2 GiB. The process tree gains a second `basalt.exe` (the engine) under Python. `models[].id` is the name stored in the model file, and `engine.version`/`engine.commit` are present.
+- **Real load control:** unload returned VRAM to baseline and load took about 4 s. With `lazy` and `idle-unload: 20`, the first request loaded the model and it unloaded about 21 s after going idle. Stop released VRAM and the port with no process left.
+- **Real chat:** replies carry `usage` and a `timings` object; streams send `reasoning_content` then `content` deltas, `: keep-alive` comments, and `timings` and `usage` in the last chunks. Closing the stream makes Basalt record the request as `cancel`.
 
 **Result:** A known-working command/environment and enough real API evidence to implement the core. If the real engine cannot run, do not invent a passing result or build a custom workaround. Continue with independent offline work where useful.
 
@@ -22,11 +38,11 @@ Goal: establish a repeatable launch of an existing Basalt installation before bu
 
 Goal: start, observe and stop the real engine from a normal native desktop application.
 
-- [ ] Create a minimal WinForms .NET 10 Windows x64 project with ordinary UI controls and a single app process. Keep the code organization straightforward (UI, settings/profiles, model enumeration, process control and API access); no speculative layers. Establish a clean, modern, coherent main-window layout early using SPEC.md §2: prioritize launch, status, connection and Stop; group related controls and keep advanced settings secondary. Review the running UI as the core is built.
-- [ ] Implement local preferences, existing engine selection and launch environment, model library refresh/sorting, named GUI and JSON File profiles, native JSON generation and export, and optional profile totals persistence. Preserve external files, honor native config precedence and keep editor settings separate from the running launch.
-- [ ] Implement start/stop/restart, native load/unload, process state and errors, basic port conflict handling, shared authenticated loopback API access, direct LAN endpoint information and native console links. Use standard .NET process APIs; keep Stop available during loading.
-- [ ] Implement the core status display, one non-overlapping metrics poller and bounded in-memory stdout/stderr, including copy/save and exit errors. Ensure the UI remains responsive.
-- [ ] Build and exercise ordinary workflows: model refresh, saved/unsaved profile behavior, missing files, invalid native options, JSON file pass-through, totals on/off, occupied port, selection of a different existing engine, authentication and stop/restart. Confirm Caldera never modifies the engine or imported config itself.
+- [x] Create a minimal WinForms .NET 10 Windows x64 project with ordinary UI controls and a single app process. Keep the code organization straightforward (UI, settings/profiles, model enumeration, process control and API access); no speculative layers. Establish a clean, modern, coherent main-window layout early using SPEC.md §2: prioritize launch, status, connection and Stop; group related controls and keep advanced settings secondary. Review the running UI as the core is built.
+- [x] Implement local preferences, existing engine selection and launch environment, model library refresh/sorting, named GUI and JSON File profiles, native JSON generation and export, and optional profile totals persistence. Preserve external files, honor native config precedence and keep editor settings separate from the running launch.
+- [x] Implement start/stop/restart, native load/unload, process state and errors, basic port conflict handling, shared authenticated loopback API access, direct LAN endpoint information and native console links. Use standard .NET process APIs; keep Stop available during loading.
+- [x] Implement the core status display, one non-overlapping metrics poller and bounded in-memory stdout/stderr, including copy/save and exit errors. Ensure the UI remains responsive.
+- [x] Build and exercise ordinary workflows: model refresh, saved/unsaved profile behavior, missing files, invalid native options, JSON file pass-through, totals on/off, occupied port, selection of a different existing engine, authentication and stop/restart. Confirm Caldera never modifies the engine or imported config itself.
 
 **Result:** A usable launcher that controls a real Basalt server and exposes its native API directly. Prioritize this working vertical slice before optional UI work.
 
@@ -34,12 +50,12 @@ Goal: start, observe and stop the real engine from a normal native desktop appli
 
 Goal: complete the practical v1.0 desktop experience and produce both manager-only packages.
 
-- [ ] Implement available native telemetry, six 60-second in-memory sparklines, recent request summaries, session/native totals and simple performance/hardware details as specified. No new collectors for missing metrics.
-- [ ] Implement plain-text Test Chat and the straightforward native token-counting/response controls. Use the native console for advanced or costly functionality.
-- [ ] Add the approved desktop conveniences: profile favorites/notes and tray quick launches, native theme, optional startup and prevent-sleep, status icons/notifications, compact monitor, settings import/export, copyable launch/client details and folder shortcuts. Follow the spec for the full set and defaults; omit disproportionately complicated optional items and document why.
-- [ ] Verify normal end-to-end operation on Windows using an existing model. Exercise launch with spaces in paths, profile switching, polling and chat cancellation, tray/exit, unavailable metrics, basic error handling and ordinary resource release. Check both UI themes and the no-autostart defaults. Perform a brief visual and usability pass against SPEC.md §2 at common window sizes and Windows display scaling: hierarchy, spacing, contrast, focus/tab order, unclipped controls, clear state feedback and the main launch/monitor/stop workflow. Use available UI automation when useful; inspect screenshots or the running app, and ask the owner for a brief visual check only if needed. Fix obvious issues before packaging.
-- [ ] Publish one self-contained win-x64 folder build and package it as a ZIP and a per-user Inno Setup installer. Verify both start correctly, share app data, and do not bundle or alter Basalt. Check install/uninstall behavior without touching models or the external engine. Include applicable third-party notices and license/source obligations.
-- [ ] Verify LAN inference from a separate device if accessible. Record tests not performed and known limitations; update the README with actual build/run steps, tested prerequisites, package instructions and current status. No public release or remote publication without authorization.
+- [x] Implement available native telemetry, six 60-second in-memory sparklines, recent request summaries, session/native totals and simple performance/hardware details as specified. No new collectors for missing metrics.
+- [x] Implement the plain-text Chat and the straightforward native token-counting/response controls. Use the native console for advanced or costly functionality.
+- [x] Add the approved desktop conveniences: profile favorites/notes and tray quick launches, native theme, optional startup and prevent-sleep, status icons/notifications, compact monitor, settings import/export, copyable launch/client details and folder shortcuts. Follow the spec for the full set and defaults; omit disproportionately complicated optional items and document why.
+- [x] Verify normal end-to-end operation on Windows using an existing model. Exercise launch with spaces in paths, profile switching, polling and chat cancellation, tray/exit, unavailable metrics, basic error handling and ordinary resource release. Check both UI themes and the no-autostart defaults. Perform a brief visual and usability pass against SPEC.md §2 at common window sizes and Windows display scaling: hierarchy, spacing, contrast, focus/tab order, unclipped controls, clear state feedback and the main launch/monitor/stop workflow. Use available UI automation when useful; inspect screenshots or the running app, and ask the owner for a brief visual check only if needed. Fix obvious issues before packaging.
+- [x] Publish one self-contained win-x64 folder build and package it as a ZIP and a per-user Inno Setup installer. Verify both start correctly, share app data, and do not bundle or alter Basalt. Check install/uninstall behavior without touching models or the external engine. Include applicable third-party notices and license/source obligations.
+- [ ] **LAN check open: no second device was available.** Verify LAN inference from a separate device if accessible. Record tests not performed and known limitations; update the README with actual build/run steps, tested prerequisites, package instructions and current status. No public release or remote publication without authorization.
 
 **Result:** A functional initial release with an existing Basalt installation, a useful desktop workflow and honest documentation of limitations. No requirement to deliver managed engine lifecycle or unsupported optional telemetry.
 
@@ -52,3 +68,44 @@ Managed latest-stable installation and update checks, uv dependency provisioning
 Update checkboxes as work is actually completed. Add a short dated note here only when a material result, deviation or blocker needs to survive between coding sessions. Keep normal test output local; do not add a separate status or qualification system.
 
 - Initial state: specification and kickoff documentation prepared; no code or live Windows tests completed.
+
+### 2026-12-14 — v1.0 feature work and packages
+
+**Exercised through the UI on the real engine (Gemma 4 12B):** start, stop, restart, unload/load; GUI and JSON File profiles (the JSON file's hash was unchanged, and `--port` overrode its port); a rejected KV type showing Basalt's own message; totals off (no sidecar) and on (sidecar beside the launch config); chat send, stop, regenerate, clear, token count, and a send that reloaded an unloaded model; details view and compact monitor; version display.
+
+**With the mock engine or no engine:** occupied port, missing model, minimized start with automatic Basalt start, Exit while running, both themes, 1240×820 and the 1000×680 minimum size.
+
+**Packages:** the self-contained ZIP ran from a path with spaces without .NET being set up. The installer installed per user, did not start anything, refused to run while Caldera was open, shared app data with the ZIP build, and uninstalled cleanly while leaving app data. The engine and model folders had no changed files.
+
+**Not tested:**
+- LAN access from another device, and Windows Firewall behavior.
+- Display scaling other than this PC's current setting.
+- `Qwen4-35B-A3B` (32 GiB): not loaded, so as not to overload the PC; only its reasoning levels were read, with the model unloaded. The expert and SSD-spill rows in Metrics therefore have not been seen with real values.
+- An actual Windows sign-in with the Startup shortcut, and whether the PC really stays awake with that option on.
+- Export/Import Preferences through the file dialogs (the logic has unit tests).
+
+**Deviations and omissions:**
+- Disk space and installation folder size are not shown (optional in the spec, §3); the folder shortcuts cover it.
+- Buttons are self-painted, because the .NET 10 dark mode draws white outlines on flat buttons. No UI framework was added.
+- Idle time is not shown: the v0.7.3 snapshot has no such field.
+- The GUI offers every native KV type; Basalt rejects those a model does not support.
+
+### 2026-12-14 — owner review, first round
+
+- The profile picker moved to the top bar and the editor to a **Profile** tab. Because the editor is no longer always visible, **Restart** turns into **Restart to apply** and the tab shows a dot when edits are pending.
+- The Basalt version is read with `basalt.exe --version` at startup and after Settings changes, so it shows while stopped (about 0.1 s, no GPU use). It needs the same PATH addition as a launch; without it no version is shown.
+- Lazy loading is a switch. Text fields and drop-downs share one height, border and inner spacing. Tables use one left-aligned layout without column dividers. "Test chat" is now "Chat". The compact monitor has a standard close button.
+- Minimum window width is now 1080, so the top bar fits while running with pending changes.
+- Minimize goes to the taskbar and close goes to the notification area, as specified in SPEC.md §2.
+
+### 2026-12-14 — owner review, second round
+
+- Tabs are now Overview, Metrics (formerly Details), Chat, Profile, Models, Logs.
+- Switching tabs was slow and flickered. Each field re-arranged its whole page when a tab appeared, transparent backgrounds made every control redraw the card behind it, and a forced repaint added in the first round made it worse. Controls now have solid backgrounds, layout runs once per switch, and the forced repaint is gone. Time until the window is idle again, at 1240×820 with the mock engine: Overview 75 → 16 ms, Metrics 73 → 17 ms, Profile 115 → 24 ms, others about 10 ms.
+- The chat's reasoning list comes from `models[0].reasoning.supported_efforts`. `none` means thinking off; Gemma 4 reports only that, so it offers Default and Off.
+
+### 2026-12-14 — owner review, third round
+
+- `supported_efforts` includes aliases. For Qwen4-35B-A3B it lists six values, but medium renders the same prompt as high, and xhigh the same as max. Once per run Caldera asks `/apply-template` to render each level (no generation, no model load) and offers only those that differ: Off, Low, High, Max.
+- The Profile tab uses the same levels, remembered per model in `settings.json` after its first run. Before that it offers Default and Off with a note. A saved level that is not separate for the model stays selected and is marked. JSON File profiles do not record levels, since Caldera does not read their model path.
+- "PLE storage" is now "N-gram table" with SSD and RAM choices. Basalt skips `ple-io` for Gemma 4 and logs that; the RAM choice has not been run with Qwen4-35B-A3B.
