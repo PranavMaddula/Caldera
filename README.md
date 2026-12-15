@@ -7,7 +7,7 @@ A small native Windows desktop application for launching, configuring and monito
 **Caldera is the control panel. Basalt is the inference engine. Clients connect directly to Basalt.**
 
 > [!NOTE]
-> **Status: 1.0.0, no release published yet.** There are no downloads; see [Building](#building). It has been exercised on one Windows 11 PC (RTX 5080) with Basalt v0.7.3, running inference with one real model (Gemma 4 12B). Access from another LAN device and higher display scaling have not been tested.
+> **Status: 1.0.0.** Download the installer or the portable ZIP from [Releases](https://github.com/PranavMaddula/Caldera/releases/latest). It has been exercised on one Windows 11 PC (RTX 5080) with Basalt v0.7.3, running inference with one real model (Gemma 4 12B). Access from another LAN device and higher display scaling have not been tested.
 
 [Why](#why-this-project) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Getting started](#getting-started) · [Security and limitations](#security-and-limitations) · [Roadmap](#roadmap) · [Documentation](#documentation)
 
@@ -31,7 +31,7 @@ It is intended for a personal Windows gaming PC or homelab inference node: start
 | Chat | Temporary plain-text conversation with streamed replies, separate reasoning, native token counting and response statistics. |
 | Reasoning effort | Chat and profiles offer only the levels that make a difference for the model, as reported by Basalt. A profile lists them after the model has been started once. |
 | Desktop integration | Tray controls, favorite launches, compact always-on-top monitor, System/Light/Dark themes, preference export/import, and opt-in startup and keep-awake settings. |
-| Distribution | Self-contained Windows x64 ZIP and per-user installer, containing Caldera only. |
+| Distribution | Self-contained portable Windows x64 ZIP and per-user installer, containing Caldera only. |
 
 Optional conveniences are best-effort. Where Basalt does not expose a capability, Caldera may show N/A or delegate to the native console rather than implement another subsystem.
 
@@ -77,7 +77,7 @@ The packaged application needs no separate .NET installation.
 
 ### First run
 
-1. Run the installer (per user, no administrator rights), or extract the ZIP into its own folder and open `Caldera.exe`.
+1. Run the installer (per user, no administrator rights), or extract the portable ZIP into its own folder and open `Caldera.exe`. The files are not code-signed, so Windows SmartScreen may warn about them.
 2. Choose `bin\basalt.exe` in your Basalt release. Add launch overrides only if your manual launch needs them (see below).
 3. Choose your model library folder, then open the **Profile** tab and pick a model in the GUI Builder, or point the profile at an existing native JSON config. The picker in the top bar switches between saved profiles.
 4. Press **Start**, wait for **Ready**, and copy the API URL and key from the Connection card.
@@ -99,14 +99,14 @@ The `PATH` line is needed when the CUDA 13 runtime comes from the Python package
 
 The local endpoint defaults to `http://127.0.0.1:8080/v1` for OpenAI-compatible clients. LAN clients use the PC's actual LAN IPv4 address and the same port. The engine's browser console uses the same listener.
 
-Caldera stores its preferences under `%LOCALAPPDATA%\Caldera`. ZIP and installer use the same app data. Engine and model files stay where the user put them.
+Caldera stores its preferences under `%LOCALAPPDATA%\Caldera`. The portable ZIP and the installer use the same app data; nothing is saved in the extracted folder. Engine and model files stay where the user put them.
 
 ### Building
 
 ```powershell
 dotnet build Caldera.slnx
 dotnet test Caldera.slnx
-.\packaging\build.ps1        # self-contained folder, ZIP and (with Inno Setup 6) installer in .\artifacts
+.\packaging\build.ps1        # self-contained folder, portable ZIP and (with Inno Setup 6) installer in .\artifacts
 ```
 
 For development, `Caldera.exe --data-dir <folder>` keeps test settings apart from your own, and `--mock-engine` starts Basalt's mock engine, which uses no GPU memory. With a user-local SDK, set `DOTNET_ROOT` before running the debug build.

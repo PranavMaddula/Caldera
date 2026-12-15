@@ -1,4 +1,4 @@
-# Publishes one self-contained win-x64 folder and packages it as a ZIP and, when Inno Setup is available, an installer.
+# Publishes one self-contained win-x64 folder and packages it as a portable ZIP and, when Inno Setup is available, an installer.
 # Usage: .\packaging\build.ps1 [-Iscc C:\path\to\ISCC.exe]
 param([string]$Iscc = "")
 $ErrorActionPreference = "Stop"
@@ -23,7 +23,7 @@ New-Item -ItemType Directory -Force "$app\licenses" | Out-Null
 Copy-Item "$dotnetRoot\LICENSE.txt" "$app\licenses\dotnet-LICENSE.txt"
 Copy-Item "$dotnetRoot\ThirdPartyNotices.txt" "$app\licenses\dotnet-ThirdPartyNotices.txt"
 
-$zip = Join-Path $out "Caldera-$version-win-x64.zip"
+$zip = Join-Path $out "Caldera-$version-win-x64-portable.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path $app -DestinationPath $zip
 "ZIP: $zip"

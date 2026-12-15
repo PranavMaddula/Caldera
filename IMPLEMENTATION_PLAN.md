@@ -1,7 +1,7 @@
 # Caldera — implementation plan
 
 **Target:** v1.0 operational release · Windows 11 x64 · C# / WinForms / .NET 10 LTS  
-**Status:** Phases 1–3 implemented and packaged locally as 1.0.0, with three rounds of owner review applied. No release published. Open: LAN check from another device and display scaling above 100% (see *Not tested*).  
+**Status:** Phases 1–3 implemented and packaged as 1.0.0, with three rounds of owner review applied. Released as v1.0 at the owner's request. Open: LAN check from another device and display scaling above 100% (see *Not tested*).  
 **Authority:** [SPEC.md](SPEC.md); shared working rules in [AGENTS.md](AGENTS.md).
 
 This is a practical build sequence, not a formal milestone qualification framework. Keep each phase small, build and test as work proceeds, and update the checklist with actual results. No mandatory PR reviews, CI pipeline, acceptance dossier or extensive test infrastructure.
