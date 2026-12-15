@@ -185,3 +185,5 @@ An outside review (issue #1) was checked against the code and the spec before an
 **Exercised:** 38 unit tests. They cover the restart race, the import and a failed level check. Mock engine: numbers, Logs after an unexpected exit, Settings paths, copied examples, tray menu, with no unexpected errors. Gemma 4 12B: load, chat, Esc from the tab strip, the conversation and the message box, Basalt ended from outside and started again, stop, VRAM released.
 
 **Not exercised:** switching to a model without reasoning levels, and a real crash that leaves a child process.
+
+**1.2.2 packages:** the installer upgraded 1.2.1 in place, refused to run while Caldera was open, and uninstalled cleanly. The portable ZIP ran Gemma 4 12B from a path with spaces: load, chat, stop an answer with Esc, unload, load, stop.
