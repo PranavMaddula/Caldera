@@ -109,3 +109,19 @@ Update checkboxes as work is actually completed. Add a short dated note here onl
 - `supported_efforts` includes aliases. For Qwen4-35B-A3B it lists six values, but medium renders the same prompt as high, and xhigh the same as max. Once per run Caldera asks `/apply-template` to render each level (no generation, no model load) and offers only those that differ: Off, Low, High, Max.
 - The Profile tab uses the same levels, remembered per model in `settings.json` after its first run. Before that it offers Default and Off with a note. A saved level that is not separate for the model stays selected and is marked. JSON File profiles do not record levels, since Caldera does not read their model path.
 - "PLE storage" is now "N-gram table" with SSD and RAM choices. Basalt skips `ple-io` for Gemma 4 and logs that; the RAM choice has not been run with Qwen4-35B-A3B.
+
+### 2026-12-14 — v1.1, interface refinement
+
+No new features; the scope of SPEC.md is unchanged.
+
+- **Layout:** status is on the left of the top bar and the actions on the right. A stopped Overview shows what Start would launch instead of empty tiles. Metrics puts requested and active settings side by side. Chat's input grows with the message, and its buttons appear with a conversation. Profile gained **Discard** and Ctrl+S to save; idle unload, usage totals and flags are switches. The minimum window is 1000×640.
+- **Feedback:** the status is in a box tinted by state, with a progress line along its bottom edge while a model loads, Settings shows Caldera's version, short confirmations in the tab row, one setup step at a time on a new PC. Menus and message windows follow the theme, and their buttons name the action. Opening Caldera again shows the running window.
+- **Logs and Chat** add only new text, so scrolling back and selecting are not disturbed.
+- **Fixed from 1.0:** fixed sizes did not scale with the display; choosing Save with an invalid value while switching profiles lost the edits, and exiting lost them without asking; **Restart** stopped Basalt before noticing invalid values; a new or "Save as" profile was not remembered as the last one; scrolling a page could change a drop-down under the pointer.
+- **Resources, 1.0 → 1.1** (self-contained builds, stopped): window ready 1.35 → 0.93 s, private memory 69 → 31 MB. Adding rows to a card arranges the whole page each time, so such updates go through `Ui.Batch`. ReadyToRun gained only about 3% more and is not used.
+
+**Exercised:** both themes at 1240×820 and 1000×640; first run; occupied port; invalid values; close to the notification area; a real Gemma 4 12B run (load, stream, stop, scroll back while streaming, unload, stop, VRAM released). 150% scaling was emulated in a scratch copy, because this PC runs at 100%.
+
+**1.1.0 packages:** the installer upgraded 1.0.0 in place, refused to run while Caldera was open, and uninstalled cleanly. The portable ZIP ran Gemma 4 12B from a path with spaces: load, chat, stop an answer, unload, reload, stop.
+
+**Not tested:** real display scaling or mixed-scale monitors. The open items listed under v1.0 still apply.

@@ -7,7 +7,7 @@ A small native Windows desktop application for launching, configuring and monito
 **Caldera is the control panel. Basalt is the inference engine. Clients connect directly to Basalt.**
 
 > [!NOTE]
-> **Status: 1.0.0.** Download the installer or the portable ZIP from [Releases](https://github.com/PranavMaddula/Caldera/releases/latest). It has been exercised on one Windows 11 PC (RTX 5080) with Basalt v0.7.3, running inference with one real model (Gemma 4 12B). Access from another LAN device and higher display scaling have not been tested.
+> **Status: 1.1.0.** Download the installer or the portable ZIP from [Releases](https://github.com/PranavMaddula/Caldera/releases/latest). It has been exercised on one Windows 11 PC (RTX 5080) with Basalt v0.7.3, running inference with one real model (Gemma 4 12B). Access from another LAN device has not been tested, and display scaling above 100% only by emulation at 150%.
 
 [Why](#why-this-project) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Getting started](#getting-started) · [Security and limitations](#security-and-limitations) · [Roadmap](#roadmap) · [Documentation](#documentation)
 
@@ -28,7 +28,7 @@ It is intended for a personal Windows gaming PC or homelab inference node: start
 | Direct API | One native LAN listener, configurable port, persistent API key, copyable connection information and client examples. |
 | Live dashboard | Engine state, resource usage, request activity, throughput and rolling 60-second sparklines from native metrics. A Metrics tab adds recent requests, hardware and active engine settings. |
 | Diagnostics | In-memory engine output, manual log export, native errors and shortcuts to Basalt's console and request monitor. |
-| Chat | Temporary plain-text conversation with streamed replies, separate reasoning, native token counting and response statistics. |
+| Chat | Temporary plain-text conversation with streamed replies (Enter sends, Shift+Enter adds a line, Esc stops), separate reasoning, native token counting and response statistics. |
 | Reasoning effort | Chat and profiles offer only the levels that make a difference for the model, as reported by Basalt. A profile lists them after the model has been started once. |
 | Desktop integration | Tray controls, favorite launches, compact always-on-top monitor, System/Light/Dark themes, preference export/import, and opt-in startup and keep-awake settings. |
 | Distribution | Self-contained portable Windows x64 ZIP and per-user installer, containing Caldera only. |
@@ -83,7 +83,7 @@ The packaged application needs no separate .NET installation.
 4. Press **Start**, wait for **Ready**, and copy the API URL and key from the Connection card.
 5. Press **Stop** when finished, particularly before gaming. An unloaded model can be loaded again by the next request; a stopped server cannot.
 
-Changes made while Basalt runs apply after a restart; the button then reads **Restart to apply**. Closing the window keeps Caldera in the notification area. **Stop and Exit** there ends both Basalt and Caldera.
+Changes made while Basalt runs apply after a restart; the button then reads **Restart to apply**. Closing the window keeps Caldera in the notification area. **Stop Basalt and exit** there ends both Basalt and Caldera. To update, exit Caldera and run the new installer, or replace the portable folder; your profiles and settings are kept. The installed version is shown at the bottom of Settings.
 
 ### Verified Basalt setup
 
@@ -121,7 +121,7 @@ Neither Caldera nor Basalt starts automatically by default. Caldera stops only i
 
 ## Roadmap
 
-Phases 1 to 3 are implemented, apart from the open checks listed in the implementation plan.
+Phases 1 to 3 are implemented, apart from the open checks listed in the implementation plan. Version 1.1 refined the interface without adding scope.
 
 | Phase | Focus |
 | --- | --- |

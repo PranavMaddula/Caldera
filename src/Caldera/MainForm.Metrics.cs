@@ -7,7 +7,10 @@ namespace Caldera;
 public sealed partial class MainForm
 {
     readonly ListGrid _recent = new("Recent requests", selectable: false, ("Time", 13), ("Endpoint", 12), ("Prompt", 10), ("Cached", 10), ("Output", 10), ("TTFT", 10), ("Speed", 12), ("Drafts kept", 12), ("Finish", 11)) { Dock = DockStyle.Top };
-    readonly FactsCard _fPerf = new("Performance"), _fHw = new("Hardware"), _fEngine = new("Active engine settings"), _fRequested = new("Requested configuration");
+    readonly FactsCard _fPerf = new("Performance"), _fHw = new("Hardware"), _fRequested = new("Requested settings"), _fEngine = new("Active engine settings");
+    readonly EmptyState _metricsEmpty = new();
+    Control _metricsPage = null!;
+    bool _metricsShown;
     string? _recentKey;
     CompactForm? _compact;
     ToolStripMenuItem _compactItem = null!;
@@ -16,30 +19,28 @@ public sealed partial class MainForm
     Control BuildMetricsView()
     {
         var host = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Window };
-        var t = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, BackColor = Theme.Window, Padding = new Padding(0, 0, 4, 0) };
-        t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-
-        var req = new Card { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(18, 14, 18, 10) };
+        var t = Ui.Grid(2, 50, 50);
+        t.BackColor = Theme.Window;
+        var req = new Card { Dock = DockStyle.Top, AutoSize = true };
         var rg = Ui.Grid(1, 100);
-        var head = Ui.Label("Recent requests", Theme.Section);
-        head.Margin = new Padding(0, 0, 0, 8);
-        rg.Controls.Add(head, 0, 0);
+        rg.Controls.Add(Ui.Heading("Recent requests"), 0, 0);
         rg.Controls.Add(_recent, 0, 1);
         req.Controls.Add(rg);
         t.Controls.Add(req, 0, 0);
         t.SetColumnSpan(req, 2);
-
-        static Control Column(int right, params Control[] cards)
-        {
-            var c = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, BackColor = Theme.Window, Margin = new Padding(0, 0, right, 0) };
-            c.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            c.Controls.AddRange(cards);
-            return c;
-        }
-        t.Controls.Add(Column(12, _fPerf, _fRequested), 0, 1);
-        t.Controls.Add(Column(0, _fHw, _fEngine), 1, 1);
+        _fPerf.Margin = new Padding(0, 0, 12, 12);
+        _fHw.Margin = new Padding(0, 0, 0, 12);
+        _fRequested.Margin = new Padding(0, 0, 12, 0);
+        _fEngine.Margin = Padding.Empty;
+        t.Controls.Add(_fPerf, 0, 1);
+        t.Controls.Add(_fHw, 1, 1);
+        t.Controls.Add(_fRequested, 0, 2); // side by side and in the same order, to compare
+        t.Controls.Add(_fEngine, 1, 2);
+        _metricsPage = t;
+        t.Visible = false;
+        _metricsEmpty.Set("No metrics yet", "Start Basalt to see its requests, performance, hardware and active settings.");
         host.Controls.Add(t);
+        host.Controls.Add(_metricsEmpty);
         return host;
     }
 
@@ -52,7 +53,13 @@ public sealed partial class MainForm
     /// <summary>Shows only what the snapshot reports; a missing figure is N/A or its row is left out.</summary>
     void UpdateMetrics(bool showing = false)
     {
-        if (!showing && _metricsView is not { Visible: true }) return;
+        if (!showing && (_views.Length == 0 || !_metricsView.Visible)) return;
+        if (_metricsShown != _server.IsRunning)
+        {
+            _metricsShown = !_metricsShown;
+            _metricsEmpty.Visible = !_metricsShown;
+            _metricsPage.Visible = _metricsShown;
+        }
         var raw = _snap?.Raw;
         const double GiB = 1L << 30;
         UpdateRecentRequests(raw);
@@ -62,10 +69,10 @@ public sealed partial class MainForm
         bool moe = experts is > 0;
         _fPerf.Set("Best generation", FmtOrNA(J.Num(raw, "best", "decode", "tok_s"), "{0:0.0} t/s"));
         _fPerf.Set("Best prefill", FmtOrNA(J.Num(raw, "best", "prefill", "tok_s"), "{0:N0} t/s"));
-        _fPerf.Set("Last: drafts kept", DraftsKept(last) ?? "N/A");
-        _fPerf.Set("Last: draft window", FmtOrNA(J.Num(last, "draft_len"), "{0:0.0} tokens"));
-        _fPerf.Set("Last: prompt reused", J.Num(last, "prompt_tokens") is { } pt and > 0 && J.Num(last, "reused") is { } ru ? $"{ru / pt * 100:0}%" : "N/A");
-        _fPerf.Set("Last: experts hit", moe ? FmtOrNA(J.Num(last, "hit_rate"), "{0:0.0}% of lookups in VRAM", 0.01) : null);
+        _fPerf.Set("Last: drafts kept", last is null ? null : DraftsKept(last) ?? "N/A");
+        _fPerf.Set("Last: draft window", last is null ? null : FmtOrNA(J.Num(last, "draft_len"), "{0:0.0} tokens"));
+        _fPerf.Set("Last: prompt reused", last is null ? null : J.Num(last, "prompt_tokens") is { } pt and > 0 && J.Num(last, "reused") is { } ru ? $"{ru / pt * 100:0}%" : "N/A");
+        _fPerf.Set("Last: experts hit", moe && last is not null ? FmtOrNA(J.Num(last, "hit_rate"), "{0:0.0}% of lookups in VRAM", 0.01) : null);
         _fPerf.Set("Experts in VRAM", moe && held is { } h ? $"{h:N0} of {experts:N0}" : null);
         _fPerf.Set("SSD spill", raw is null ? null : J.At(raw, "engine", "spill") is JsonObject sp ? $"⚠ {Fmt(J.Num(sp, "bytes"), "{0:0.0} GiB", GiB) ?? "Some weights"} on the SSD (slower)" : "None");
         _fPerf.Set("Conversation cache", J.Num(raw, "conversation", "parked") is { } parked ? $"{parked:N0} parked · {FmtOrNA(J.Num(raw, "conversation", "bytes"), "{0:0.0} GiB", GiB)}" : null);
@@ -85,28 +92,28 @@ public sealed partial class MainForm
 
         // What the engine says it uses, kept apart from what the launch asked for
         var e = J.At(raw, "engine");
-        _fEngine.Set("Version", BasaltVersion is { } ver ? ver + (J.Str(e, "commit") is { } commit ? $" ({commit})" : "") : "N/A");
         _fEngine.Set("Context", Fmt(_snap?.MaxContext is > 0 ? _snap.MaxContext : null, "{0:N0} tokens") ?? "N/A");
         _fEngine.Set("KV cache", J.Str(e, "kv") ?? "N/A");
-        _fEngine.Set("Weights", J.Str(e, "quant") is { } q ? q + Fmt(J.Num(e, "gpu_weight_bytes"), " · {0:0.0} GiB in VRAM", GiB) : "N/A");
         _fEngine.Set("Speculative", FmtOrNA(J.Num(e, "spec"), "{0:0}"));
         _fEngine.Set("Parallel requests", FmtOrNA(J.Num(raw, "live", "slots", "total"), "{0:0}"));
+        _fEngine.Set("Weights", J.Str(e, "quant") is { } q ? q + Fmt(J.Num(e, "gpu_weight_bytes"), " · {0:0.0} GiB in VRAM", GiB) : "N/A");
         _fEngine.Set("Input", J.At(raw, "models", 0, "architecture", "input_modalities") is JsonArray mods ? string.Join(", ", mods.Select(m => m?.ToString())) : "N/A");
         _fEngine.Set("Reasoning", _snap is null || _efforts.Count == 0 ? null : _efforts is ["none"] ? "On or off" : string.Join(", ", _efforts.Select(Snapshot.EffortLabel)));
+        _fEngine.Set("Version", BasaltVersion is { } ver ? ver + (J.Str(e, "commit") is { } commit ? $" ({commit})" : "") : "N/A");
 
         var a = _server.IsRunning ? _server.Active : null;
         var gui = a is null ? null : _activeGui;
-        static string D(object? v) => v?.ToString() ?? "Default";
-        _fRequested.Set("Profile", a is null ? "Not running" : _activeName);
+        void Asked(string name, Func<GuiSettings, string?> value) => _fRequested.Set(name, gui is null ? null : value(gui) ?? "Default");
         _fRequested.Set("Config file", a is not null && gui is null ? Path.GetFileName(a.ConfigPath) : null);
-        _fRequested.Set("Context", gui is null ? null : D(gui.MaxContext));
-        _fRequested.Set("KV cache", gui is null ? null : D(gui.Kv));
-        _fRequested.Set("Speculative", gui is null ? null : D(gui.Spec));
-        _fRequested.Set("RAM reserve", gui is null ? null : gui.RamReserveMib is { } rr ? $"{rr:N0} MiB" : "Default");
-        _fRequested.Set("VRAM reserve", gui is null ? null : gui.VramReserveMib is { } vr ? $"{vr:N0} MiB" : "Default");
-        _fRequested.Set("Idle unload", gui is null ? null : gui.IdleUnloadSeconds is { } iu ? $"After {iu / 60} min" : "Off");
-        _fRequested.Set("Model load", gui is null ? null : gui.Lazy ? "On first request" : "At start");
-        _fRequested.Set("Usage totals", gui is null ? null : gui.PersistTotals ? "Kept across restarts" : "This run only");
+        Asked("Context", g => Fmt(g.MaxContext, "{0:N0} tokens"));
+        Asked("KV cache", g => g.Kv);
+        Asked("Speculative", g => g.Spec?.ToString());
+        Asked("Parallel requests", g => g.MaxRunning?.ToString());
+        Asked("Idle unload", g => g.IdleUnloadSeconds is { } iu ? $"After {iu / 60} min" : "Never");
+        Asked("Model loads", g => g.Lazy ? "On the first request" : "At start");
+        Asked("RAM reserve", g => Fmt(g.RamReserveMib, "{0:N0} MiB"));
+        Asked("VRAM reserve", g => Fmt(g.VramReserveMib, "{0:N0} MiB"));
+        Asked("Usage totals", g => g.PersistTotals ? "Kept across restarts" : "This run only");
     }
 
     void UpdateRecentRequests(JsonNode? raw)
@@ -123,8 +130,8 @@ public sealed partial class MainForm
                 FmtOrNA(J.Num(r, "prompt_tokens"), "{0:N0}"), FmtOrNA(J.Num(r, "reused"), "{0:N0}"), FmtOrNA(J.Num(r, "output_tokens"), "{0:N0}"),
                 FmtOrNA(J.Num(r, "ttft_s"), "{0:0.00} s"), FmtOrNA(J.Num(r, "decode_tok_s"), "{0:0.0} t/s"),
                 DraftsKept(r) ?? "N/A", J.Str(r, "finish") ?? "N/A");
-        _recent.EmptyText = _server.IsRunning ? "No requests yet" : "Basalt is not running";
-        _recent.Height = ListGrid.RowHeight * (Math.Max(rows.Count, 1) + 1); // all rows fit; the page scrolls
+        _recent.EmptyText = "None yet";
+        _recent.Height = _recent.RowHeight * (Math.Max(rows.Count, 1) + 1); // all rows fit; the page scrolls
         _recent.Invalidate();
     }
 
@@ -136,7 +143,7 @@ public sealed partial class MainForm
         _compact = new CompactForm(_store);
         _compact.FormClosed += (_, _) => { _compact = null; _compactItem.Checked = false; };
         _compactItem.Checked = true;
-        _compact.SetStatus(_state, _status.Text, _status.AccessibleDescription ?? "");
+        _compact.CopyStatus(_status);
         _compact.CopyTiles(_tGpu, _tVram, _tRam, _tGen);
         _compact.Show();
     }
@@ -147,27 +154,27 @@ public sealed partial class MainForm
     {
         using var d = new SaveFileDialog { Filter = "JSON (*.json)|*.json", FileName = "caldera-preferences.json", Title = "Export preferences and profiles" };
         if (d.ShowDialog(this) != DialogResult.OK) return;
-        try { AppStore.WriteAtomic(d.FileName, _store.ExportBackup()); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MessageBox.Show(this, e.Message, "Export preferences", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        try { AppStore.WriteAtomic(d.FileName, _store.ExportBackup()); Ui.Notice?.Invoke("Exported " + Path.GetFileName(d.FileName)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Ui.Tell(this, "Preferences not exported", e.Message); }
     }
 
     void ImportPreferences()
     {
-        if (_server.IsRunning) { MessageBox.Show(this, "Stop Basalt before importing preferences.", "Import preferences", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+        if (_server.IsRunning) { Ui.Tell(this, "Import preferences", "Stop Basalt before importing preferences."); return; }
         using var d = new OpenFileDialog { Filter = "JSON (*.json)|*.json", Title = "Import preferences and profiles" };
         if (d.ShowDialog(this) != DialogResult.OK) return;
-        if (MessageBox.Show(this, "Replace all current profiles and preferences with this file?\n\nThe API key and the Basalt installation settings on this PC stay as they are.", "Import preferences",
-                MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+        if (Ui.Ask(this, "Import preferences", "Replace all current profiles and preferences with this file?\n\nThe API key and the Basalt installation settings on this PC stay as they are.", 1, "Replace", "Cancel") != 0) return;
         try { _store.ImportBackup(File.ReadAllText(d.FileName)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            MessageBox.Show(this, $"Nothing was imported.\n\n{e.Message}", "Import preferences", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Ui.Tell(this, "Nothing was imported", e.Message);
             return;
         }
         _editor = new Profile { Id = "" };
         ReloadProfiles(_store.Settings.LastProfileId);
         RefreshModels();
         UpdateHeader();
+        Ui.Notice?.Invoke("Imported profiles and preferences");
     }
 
     /// <summary>Tray command and "Start Basalt when Caldera opens": the last selected profile, with its saved values.</summary>

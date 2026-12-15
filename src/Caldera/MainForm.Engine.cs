@@ -21,25 +21,34 @@ public sealed partial class MainForm
     NotifyIcon _tray = null!;
     ToolStripMenuItem _trayStart = null!, _trayStop = null!, _trayFavorites = null!;
     readonly System.Windows.Forms.Timer _uiTimer = new() { Interval = 500 };
-    int _logVersionShown = -1;
+    int _logNext, _logShown; // position in the log buffer, and lines in the view
 
-    // Dashboard controls
-    Card _onboarding = null!;
-    readonly Label _enginePath = ValueLabel(), _actProfile = ValueLabel();
+    // Overview controls
+    Card _setup = null!;
+    readonly Label _setupTitle = Ui.Label("", Theme.Section), _setupBody = Ui.Label("", null, Theme.SubtleText);
+    readonly FlatButton _setupButton = Ui.Primary("");
     readonly Label _localUrl = ValueLabel(), _lanUrl = ValueLabel(), _modelId = ValueLabel(), _keyLabel = ValueLabel();
+    FlatButton _consoleLink = null!, _copyModel = null!;
     bool _keyVisible;
-    readonly MetricTile _tGpu = new("GPU"), _tVram = new("VRAM"), _tCpu = new("CPU"), _tRam = new("System RAM"), _tGen = new("Generation"), _tPrefill = new("Prefill");
-    readonly Label _actRequests = ValueLabel(), _actLast = ValueLabel(), _actTotals = ValueLabel();
-    readonly TextBox _logBox = new() { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, WordWrap = true, Font = Theme.Mono, BorderStyle = BorderStyle.None, AccessibleName = "Engine output" };
-    readonly Label _lastError = Ui.Label("", Theme.Small, Theme.SubtleText);
+    string? _lanIp;
+    readonly MetricTile _tGpu = new("GPU") { Max = 100 }, _tVram = new("VRAM"), _tCpu = new("CPU") { Max = 100 }, _tRam = new("System RAM"), _tGen = new("Generation"), _tPrefill = new("Prefill");
+    readonly FactsCard _activity = new("Activity");
+    readonly OutputBox _logBox = new("Engine output") { Font = Theme.Mono };
+    readonly EmptyState _tilesEmpty = new() { Dock = DockStyle.Top, Height = 220 };
+    TableLayoutPanel _tiles = null!;
+    bool _tilesShown, _needsSetup;
+    readonly EmptyState _logEmpty = new();
+    readonly Label _lastError = Ui.Label("", Theme.Body, Theme.Bad);
+    readonly FlatButton _copyError = Ui.Secondary("Copy last error");
 
-    static Label ValueLabel() => new() { AutoSize = true, ForeColor = Theme.Text, Margin = new Padding(0, 6, 8, 6), UseMnemonic = false };
+    static Label ValueLabel() => new TextLabel { AutoSize = true, AutoEllipsis = true, ForeColor = Theme.Text, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 8, 6) };
 
     void InitEngine(bool startMinimized)
     {
         _server.Exited += (code, unexpected) => BeginInvoke(() => OnServerExited(code, unexpected));
         BuildTray();
-        _uiTimer.Tick += (_, _) => { RefreshLogView(); };
+        _uiTimer.Tick += (_, _) => RefreshLogView();
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => { if (IsHandleCreated && !IsDisposed) BeginInvoke(UpdateConnection); };
         _uiTimer.Start();
         FormClosing += OnFormClosing;
         _startHidden = startMinimized;
@@ -73,27 +82,32 @@ public sealed partial class MainForm
     Control BuildOverview()
     {
         var host = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Window };
-        var t = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, BackColor = Theme.Window, Padding = new Padding(0, 0, 4, 0) };
-        t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var t = Ui.Grid(1, 100);
+        t.BackColor = Theme.Window;
 
-        // First run: choose the engine
-        _onboarding = new Card { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(20, 16, 20, 16) };
-        var ob = Ui.Grid(2, 100);
-        var obText = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        obText.Controls.Add(Ui.Label("Select your Basalt installation", Theme.Section));
-        var obBody = Ui.Label("Choose bin\\basalt.exe in an existing, working Basalt release. Caldera runs it as is and never changes its files.", null, Theme.SubtleText);
-        obBody.MaximumSize = new Size(560, 0);
-        obBody.Margin = new Padding(0, 4, 0, 0);
-        obText.Controls.Add(obBody);
-        ob.Controls.Add(obText, 0, 0);
-        var choose = Ui.Primary("Choose basalt.exe…");
-        choose.Anchor = AnchorStyles.Right;
-        choose.Click += (_, _) => OpenSettings();
-        ob.Controls.Add(choose, 1, 0);
-        _onboarding.Controls.Add(ob);
-        t.Controls.Add(_onboarding);
+        // First steps: the engine, then a model
+        _setup = new Card { Dock = DockStyle.Top, AutoSize = true };
+        var sg = Ui.Grid(2, 100);
+        _setupBody.MaximumSize = new Size(640, 0);
+        _setupBody.Margin = new Padding(0, 4, 0, 0);
+        var text = Ui.Grid(1, 100);
+        text.Controls.Add(_setupTitle, 0, 0);
+        text.Controls.Add(_setupBody, 0, 1);
+        sg.Controls.Add(text, 0, 0);
+        _setupButton.Anchor = AnchorStyles.Right;
+        _setupButton.Margin = new Padding(16, 0, 0, 0);
+        _setupButton.Click += (_, _) => NextSetupStep();
+        sg.Controls.Add(_setupButton, 1, 0);
+        _setup.Controls.Add(sg);
+        t.Controls.Add(_setup);
 
-        var tiles = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 3, RowCount = 2, Height = 276, BackColor = Theme.Window, Margin = new Padding(0, 0, 0, 0) };
+        var cards = Ui.Grid(2, 50, 50);
+        cards.Controls.Add(BuildConnectionCard(), 0, 0);
+        _activity.Margin = new Padding(0, 0, 0, 12);
+        cards.Controls.Add(_activity, 1, 0);
+        t.Controls.Add(cards);
+
+        var tiles = _tiles = new TableLayoutPanel { Visible = false, Dock = DockStyle.Top, ColumnCount = 3, RowCount = 2, Height = 276, BackColor = Theme.Window, Margin = Padding.Empty };
         for (int i = 0; i < 3; i++) tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
         tiles.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         tiles.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
@@ -101,80 +115,91 @@ public sealed partial class MainForm
         for (int i = 0; i < all.Length; i++)
         {
             all[i].Dock = DockStyle.Fill;
-            all[i].Margin = new Padding(0, 0, i % 3 == 2 ? 0 : 12, 12);
+            all[i].Margin = new Padding(0, i < 3 ? 0 : 6, i % 3 == 2 ? 0 : 12, i < 3 ? 6 : 0); // the gap is shared, so both rows are equally high
             tiles.Controls.Add(all[i], i % 3, i / 3);
         }
-        _tGpu.Spark.Max = 100; _tCpu.Spark.Max = 100;
-        var act = new Card { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(18, 14, 18, 10) };
-        var ag = Ui.Grid(2, 0, 100);
-        ag.Controls.Add(Ui.Label("Activity", Theme.Section), 0, 0);
-        ag.SetColumnSpan(ag.GetControlFromPosition(0, 0)!, 2);
-        ag.Controls.Add(Ui.FieldLabel("Profile"), 0, 1); ag.Controls.Add(_actProfile, 1, 1);
-        ag.Controls.Add(Ui.FieldLabel("Live"), 0, 2); ag.Controls.Add(_actRequests, 1, 2);
-        ag.Controls.Add(Ui.FieldLabel("Last request"), 0, 3); ag.Controls.Add(_actLast, 1, 3);
-        ag.Controls.Add(Ui.FieldLabel("Native totals"), 0, 4); ag.Controls.Add(_actTotals, 1, 4);
-        act.Controls.Add(ag);
-        var cards = Ui.Grid(2, 50, 50);
-        cards.Controls.Add(BuildConnectionCard(), 0, 0);
-        cards.Controls.Add(act, 1, 0);
-        t.Controls.Add(cards);
         t.Controls.Add(tiles);
+        _tilesEmpty.Set("Basalt is stopped", "Start it to see live GPU, memory and speed readings here.");
+        t.Controls.Add(_tilesEmpty);
 
         host.Controls.Add(t);
-        host.Resize += (_, _) => { t.Width = host.ClientSize.Width; FitTiles(); };
+        host.Resize += (_, _) => FitTiles();
         tiles.LocationChanged += (_, _) => FitTiles();
-        void FitTiles() => tiles.Height = Math.Clamp(host.ClientSize.Height - tiles.Top - 4, LogicalToDeviceUnits(252), LogicalToDeviceUnits(420)); // use the spare height
+        void FitTiles() => tiles.Height = Math.Clamp(host.ClientSize.Height - tiles.Top, LogicalToDeviceUnits(226), LogicalToDeviceUnits(440)); // use the spare height
         ClearDashboard();
         return host;
     }
 
+    /// <summary>On a new PC, shows the one step that is missing before Start can work.</summary>
+    void UpdateSetup()
+    {
+        bool noEngine = string.IsNullOrEmpty(_store.Settings.EnginePath);
+        bool noModel = !noEngine && !_server.IsRunning && _editor.Mode == ProfileMode.Gui && string.IsNullOrEmpty(_editor.ModelPath);
+        (_setupTitle.Text, _setupBody.Text, _setupButton.Text) =
+            noEngine ? ("Choose your Basalt installation", "Select bin\\basalt.exe in an existing, working Basalt release. Caldera runs it as it is and never changes its files.", "Choose basalt.exe…")
+            : _models.Count == 0 ? ("Choose your model folder", "Select the folder that holds your .basalt models. Subfolders are included.", "Choose folder…")
+            : ("Choose a model", $"The profile \"{_editor.Name}\" has no model yet. Select one from your library and use it in the profile.", "Open Models");
+        if (_needsSetup == (noEngine || noModel) && _setup.IsHandleCreated) return;
+        _needsSetup = _setup.Visible = noEngine || noModel;
+        _tilesEmpty.Visible = !_tilesShown && !_needsSetup; // one next step at a time
+    }
+
+    void NextSetupStep()
+    {
+        if (!string.IsNullOrEmpty(_store.Settings.EnginePath)) { if (_models.Count == 0) ChooseLibrary(); else _nav.Select(ModelsTab); return; }
+        if (SettingsForm.PickEngine(this, null) is not { } exe) return;
+        _store.Settings.EnginePath = exe;
+        _store.SaveSettings();
+        _ = ReadInstalledVersionAsync();
+        UpdateHeader();
+    }
+
     Control BuildConnectionCard()
     {
-        var card = new Card { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(18, 14, 12, 12), Margin = new Padding(0, 0, 12, 12) };
+        var card = new Card { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, 0, 12, 12), Padding = new Padding(18, 14, 14, 16) };
         var g = Ui.Grid(3, 0, 100, 0);
         var head = Ui.Grid(2, 100);
-        head.Controls.Add(Ui.Label("Connection", Theme.Section), 0, 0);
-        var console = Ui.Link("Open Basalt Console", () => OpenConsole("/"));
-        console.Margin = new Padding(0, 4, 4, 0);
-        head.Controls.Add(console, 1, 0);
+        head.Controls.Add(Ui.Heading("Connection"), 0, 0);
+        _consoleLink = Ui.Link("Open Basalt Console", () => OpenConsole("/"));
+        _consoleLink.Margin = new Padding(0, 0, 4, 0);
+        _tips.SetToolTip(_consoleLink, "Basalt's own web page; available while it runs");
+        head.Controls.Add(_consoleLink, 1, 0);
         g.Controls.Add(head, 0, 0);
         g.SetColumnSpan(head, 3);
 
         int row = 1;
-        void Row(string label, Label value, Func<string?> copy, string what, Control? extra = null)
+        FlatButton Row(string label, Label value, Func<string?> copy, string what, Control? extra = null)
         {
             g.Controls.Add(Ui.FieldLabel(label), 0, row);
-            value.AutoEllipsis = true;
             g.Controls.Add(value, 1, row);
-            var b = Ui.Icon("", "Copy " + what, _tips);
-            b.Click += (_, _) => { if (copy() is { } s) Ui.Copy(s, b, _tips); };
+            var b = Ui.Icon("\uE8C8", "Copy " + what, _tips);
+            b.Click += (_, _) => { if (copy() is { } s) Ui.Copy(s, what, b); };
+            b.Margin = Padding.Empty;
             var cell = extra is null ? (Control)b : Ui.Row(extra, b);
             cell.Anchor = AnchorStyles.Right;
             g.Controls.Add(cell, 2, row++);
+            return b;
         }
-        Row("Local", _localUrl, () => LocalBase(), "local endpoint");
-        Row("LAN", _lanUrl, () => LanBase(), "LAN endpoint");
-        Row("Model", _modelId, () => _snap?.ModelId, "model identifier");
-        var eye = Ui.Icon("", "Show or hide the API key", _tips);
+        Row("Local", _localUrl, LocalBase, "local endpoint");
+        Row("LAN", _lanUrl, LanBase, "LAN endpoint");
+        _copyModel = Row("Model", _modelId, () => _snap?.ModelId, "model identifier");
+        var eye = Ui.Icon("\uE7B3", "Show or hide the API key", _tips);
+        eye.Margin = Padding.Empty;
         eye.Click += (_, _) => { _keyVisible = !_keyVisible; UpdateConnection(); };
-        Row("API key", _keyLabel, () => _store.GetOrCreateApiKey(), "API key", eye);
-        _enginePath.AutoSize = false; // one line, shortened when the card is narrow
-        _enginePath.Dock = DockStyle.Fill;
-        _enginePath.Height = Theme.Body.Height + 2;
-        Row("Basalt", _enginePath, () => _store.Settings.EnginePath, "installation path");
+        Row("API key", _keyLabel, _store.GetOrCreateApiKey, "API key", eye);
 
         var copyAll = Ui.Secondary("Copy connection details");
-        copyAll.Click += (_, _) => Ui.Copy(ConnectionDetails(), copyAll, _tips);
-        _tips.SetToolTip(copyAll, "Endpoints, model and API key as text (includes the key)");
-        var more = Ui.Secondary("Client examples ▾");
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("cURL example (includes key)", null, (_, _) => Ui.Copy(CurlExample()));
-        menu.Items.Add("PowerShell example (includes key)", null, (_, _) => Ui.Copy(PowerShellExample()));
-        menu.Items.Add("OpenAI environment variables (includes key)", null, (_, _) => Ui.Copy(EnvVars("OPENAI_BASE_URL", LanBase(), "OPENAI_API_KEY")));
-        menu.Items.Add("Anthropic environment variables (includes key)", null, (_, _) => Ui.Copy(EnvVars("ANTHROPIC_BASE_URL", LanRoot(), "ANTHROPIC_API_KEY")));
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Launch command", null, (_, _) => CopyLaunchCommand());
-        more.Click += (_, _) => menu.Show(more, new Point(0, more.Height));
+        copyAll.Click += (_, _) => Ui.Copy(ConnectionDetails(), "connection details, including the API key");
+        _tips.SetToolTip(copyAll, "Endpoints, model and API key as text");
+        var more = Ui.Secondary("Copy example ▾");
+        _tips.SetToolTip(more, "Ready-to-paste client setup; every example includes the API key");
+        var menu = Ui.Menu();
+        void Example(string name, Func<string> example) => menu.Items.Add(name, null, (_, _) => Ui.Copy(example(), name + " example, including the API key"));
+        Example("cURL", CurlExample);
+        Example("PowerShell", PowerShellExample);
+        Example("OpenAI environment variables", () => EnvVars("OPENAI_BASE_URL", LanBase(), "OPENAI_API_KEY"));
+        Example("Anthropic environment variables", () => EnvVars("ANTHROPIC_BASE_URL", LanRoot(), "ANTHROPIC_API_KEY"));
+        more.Click += (_, _) => Ui.DropMenu(menu, more);
         var buttons = Ui.Row(copyAll, more);
         buttons.Margin = new Padding(0, 10, 0, 0);
         g.Controls.Add(buttons, 0, row);
@@ -185,8 +210,7 @@ public sealed partial class MainForm
 
     int Port => _server.Active?.Port ?? _store.Settings.Port;
     string LocalBase() => $"http://127.0.0.1:{Port}/v1";
-    string? LanIp() => BasaltServer.LanAddress();
-    string LanRoot() => $"http://{LanIp() ?? "127.0.0.1"}:{Port}";
+    string LanRoot() => $"http://{_lanIp ?? "127.0.0.1"}:{Port}";
     string LanBase() => LanRoot() + "/v1";
     string ModelForExamples() => _snap?.ModelId ?? (_editor.Mode == ProfileMode.Gui ? _editor.Gui.Alias ?? Path.GetFileName(_editor.ModelPath ?? "model") : "model");
 
@@ -206,67 +230,124 @@ public sealed partial class MainForm
     string EnvVars(string urlName, string url, string keyName) =>
         $"$env:{urlName} = '{url}'\r\n$env:{keyName} = '{_store.GetOrCreateApiKey()}'";
 
+    /// <summary>Reads the key file and the network adapters, so it runs on changes and not with every poll.</summary>
     void UpdateConnection()
     {
-        _enginePath.Text = _store.Settings.EnginePath ?? "Not selected";
-        _actProfile.Text = _server.IsRunning ? _activeName ?? "—" : "—";
+        _lanIp = BasaltServer.LanAddress();
         _localUrl.Text = LocalBase();
-        _lanUrl.Text = LanIp() is { } ip ? $"http://{ip}:{Port}/v1" : "No LAN IPv4 address found";
-        _modelId.Text = _snap?.ModelId ?? (_server.IsRunning ? "Waiting for Basalt…" : "Reported by Basalt when running");
+        _lanUrl.Text = _lanIp is null ? "No LAN IPv4 address found" : LanBase();
+        _modelId.Text = _snap?.ModelId ?? (_server.IsRunning ? "Waiting for Basalt…" : "Shown while Basalt runs");
         _modelId.ForeColor = _snap?.ModelId is null ? Theme.SubtleText : Theme.Text;
-        var key = _store.GetOrCreateApiKey();
-        _keyLabel.Text = _keyVisible ? key : new string('•', 24);
+        _copyModel.Enabled = _snap?.ModelId is not null;
+        _keyLabel.Text = _keyVisible ? _store.GetOrCreateApiKey() : new string('•', 24);
+    }
+
+    /// <summary>While running: live, last-request and cumulative figures. While stopped: what Start would launch.</summary>
+    void UpdateActivity() => Ui.Batch(_activity, FillActivity);
+
+    void FillActivity()
+    {
+        bool on = _server.IsRunning, gui = !on && _editor.Mode == ProfileMode.Gui;
+        var s = on ? _snap : null;
+        var last = s?.LastRequest;
+        _activity.Title = on ? "Activity" : "Selected profile";
+        _activity.Set("Profile", on ? _activeName ?? "N/A" : _editor.Name);
+        _activity.Set("Model", !gui ? null : string.IsNullOrEmpty(_editor.ModelPath) ? "None chosen yet" : Path.GetFileNameWithoutExtension(_editor.ModelPath));
+        _activity.Set("Config file", on || gui ? null : string.IsNullOrEmpty(_editor.JsonPath) ? "None chosen yet" : Path.GetFileName(_editor.JsonPath));
+        _activity.Set("Context", gui ? _editor.Gui.MaxContext is { } asked ? $"{asked:N0} tokens" : "Basalt's default" : s?.MaxContext is { } mc and > 0 ? $"{mc:N0} tokens" : null);
+        _activity.Set("Model loads", !gui ? null : _editor.Gui.Lazy ? "On the first request" : "At start");
+        _activity.Set("Idle unload", !gui ? null : _editor.Gui.IdleUnloadSeconds is { } idle ? $"After {idle / 60} min" : "Never");
+        _activity.Set("Requests", !on ? null : s is null ? "Waiting for Basalt…"
+            : $"{s.Active ?? 0:0} active · {s.Queued ?? 0:0} queued" + (s.State == EngineState.Busy && s.PromptTokens is { } pt ? $" · {pt:N0} prompt, {s.Generated ?? 0:N0} generated" : ""));
+        _activity.Set("Last request", s is null ? null : last is null ? "None yet"
+            : $"{J.Num(last, "prompt_tokens") ?? 0:N0} prompt → {J.Num(last, "output_tokens") ?? 0:N0} output tokens" +
+              (J.Num(last, "ttft_s") is { } ttft ? $" · first token {ttft:0.00} s" : "") +
+              (J.Str(last, "finish") is { } fin and not "stop" ? $" · {fin}" : ""));
+        _activity.Set("Totals", s is null ? null : s.TotalRequests is null ? "N/A"
+            : $"{s.TotalRequests:N0} request{(s.TotalRequests == 1 ? "" : "s")} · {s.TotalPrompt ?? 0:N0} prompt · {s.TotalWritten ?? 0:N0} generated tokens" +
+              (s.TotalsSince is { } since ? " · since " + When(DateTimeOffset.FromUnixTimeSeconds((long)since).LocalDateTime) : ""));
+        static string When(DateTime d) => d.ToString(d.Date == DateTime.Today ? "t" : "d");
+        _tips.SetToolTip(_activity.Set("Engine", _store.Settings.EnginePath ?? "Not chosen yet", oneLine: true), _store.Settings.EnginePath);
     }
 
     // ───────────────────────────── Logs ─────────────────────────────
 
     Control BuildLogsView()
     {
-        var card = new Card { Dock = DockStyle.Fill, Padding = new Padding(16, 14, 16, 14), Margin = Padding.Empty };
+        var card = new Card { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(18, 14, 10, 14) };
         var t = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, BackColor = Theme.Card };
         t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var head = Ui.Grid(2, 100);
-        head.Controls.Add(Ui.Label("Engine output", Theme.Section), 0, 0);
-        var copy = Ui.Secondary("Copy");
-        copy.Click += (_, _) => Ui.Copy(_server.Log.Text(), copy, _tips);
+        head.Margin = new Padding(0, 0, 0, 8);
+        var title = Ui.Label("Engine output", Theme.Section);
+        title.Anchor = AnchorStyles.Left;
+        head.Controls.Add(title, 0, 0);
+        var copy = Ui.Secondary("Copy all");
+        copy.Click += (_, _) => Ui.Copy(_server.Log.Text(), "the engine output");
         var save = Ui.Secondary("Save…");
         save.Click += (_, _) => SaveLogs();
-        var copyErr = Ui.Secondary("Copy last error");
-        copyErr.Click += (_, _) => { if (_server.Log.LastError is { } e) Ui.Copy(e, copyErr, _tips); };
+        _copyError.Click += (_, _) => { if (_server.Log.LastError is { } e) Ui.Copy(e, "the last error"); };
+        _copyError.Visible = false;
         var clear = Ui.Secondary("Clear");
-        clear.Click += (_, _) => { _server.Log.Clear(); RefreshLogView(force: true); };
-        head.Controls.Add(Ui.Row(copyErr, copy, save, clear), 1, 0);
+        clear.Click += (_, _) => { _server.Log.Clear(); _logBox.Clear(); _logShown = 0; RefreshLogView(); };
+        head.Controls.Add(Ui.Row(_copyError, copy, save, clear), 1, 0);
+        _logActions = [copy, save, clear];
         t.Controls.Add(head, 0, 0);
-        _lastError.Margin = new Padding(0, 2, 0, 10);
+        _lastError.Margin = new Padding(0, 0, 8, 10);
         _lastError.Dock = DockStyle.Fill; // wraps to the column instead of widening it
+        _lastError.Visible = false;
         t.Controls.Add(_lastError, 0, 1);
-        _logBox.BackColor = Theme.Card;
-        _logBox.ForeColor = Theme.Text;
-        t.Controls.Add(_logBox, 0, 2);
+        var body = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        _logEmpty.Set("No engine output yet", "What Basalt prints while it starts and runs appears here.");
+        body.Controls.Add(_logBox);
+        body.Controls.Add(_logEmpty);
+        _logEmpty.BringToFront();
+        t.Controls.Add(body, 0, 2);
         card.Controls.Add(t);
         return card;
     }
 
-    void RefreshLogView(bool force = false)
+    FlatButton[] _logActions = [];
+
+    /// <summary>Adds only the new lines, so reading, scrolling and selecting are not disturbed.</summary>
+    void RefreshLogView()
     {
+        if (!_logsView.Visible) return;
         var err = _server.Log.LastError;
-        var code = _server.ExitCode;
-        _lastError.Text = (code is { } c ? $"Exit code {c}" : _server.IsRunning ? "Running" : "Not started") + (err is null ? "" : $"  ·  Last error: {err}");
-        _lastError.ForeColor = err is null ? Theme.SubtleText : Theme.Bad;
-        if (!_logsView.Visible || (!force && _logVersionShown == _server.Log.Version)) return;
-        _logVersionShown = _server.Log.Version;
-        _logBox.Text = _server.Log.Text();
-        _logBox.SelectionStart = _logBox.TextLength;
-        _logBox.ScrollToCaret();
+        var text = (_server.ExitCode is { } code && !_server.IsRunning ? $"Exit code {code}" : null, err) switch
+        {
+            (null, null) or (_, null) => "",
+            (null, _) => err,
+            var (exit, _) => $"{exit}: {err}",
+        };
+        if (_lastError.Text != text) { _lastError.Text = text; _lastError.Visible = _copyError.Visible = text.Length > 0; }
+
+        var (lines, next) = _server.Log.Since(_logNext);
+        if (_logShown + lines.Count > 4000) { _logBox.Clear(); _logShown = 0; (lines, next) = _server.Log.Since(0); } // the view keeps a little more than the buffer
+        _logNext = next;
+        _logShown += lines.Count;
+        static Color Tint(string line) => LogBuffer.IsError(line) ? Theme.Bad : line.StartsWith("--- ") ? Theme.SubtleText : Theme.Text;
+        var pieces = new List<(string, Font, Color)>();
+        for (int i = 0, j; i < lines.Count; i = j)
+        {
+            var color = Tint(lines[i]);
+            for (j = i + 1; j < lines.Count && Tint(lines[j]) == color; j++) { }
+            pieces.Add((string.Join('\n', lines[i..j]) + "\n", Theme.Mono, color));
+        }
+        if (pieces.Count > 0) _logBox.Append(pieces);
+        if (_logEmpty.Visible != (_logShown == 0)) _logEmpty.Visible = _logShown == 0;
+        foreach (var b in _logActions) b.Enabled = _logShown > 0;
     }
 
     void SaveLogs()
     {
         using var d = new SaveFileDialog { Filter = "Text (*.txt)|*.txt", FileName = $"basalt-log-{DateTime.Now:yyyyMMdd-HHmmss}.txt", Title = "Save logs" };
-        if (d.ShowDialog(this) == DialogResult.OK) File.WriteAllText(d.FileName, _server.Log.Text());
+        if (d.ShowDialog(this) != DialogResult.OK) return;
+        try { File.WriteAllText(d.FileName, _server.Log.Text()); Ui.Notice?.Invoke("Saved " + Path.GetFileName(d.FileName)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Ui.Tell(this, "Logs not saved", e.Message); }
     }
 
     // ───────────────────────────── Lifecycle ─────────────────────────────
@@ -282,6 +363,12 @@ public sealed partial class MainForm
     async Task RestartAsync()
     {
         if (_lifecycleBusy) return;
+        if (!ValidateEditor(out var err)) // before stopping what runs
+        {
+            _nav.Select(ProfileTab);
+            Ui.Tell(this, "Fix the profile settings first", err!);
+            return;
+        }
         if (_server.IsRunning && !await StopAsync()) return;
         await StartAsync(_editor, fromEditor: true);
     }
@@ -351,7 +438,7 @@ public sealed partial class MainForm
         ClearDashboard();
         int session = ++_session;
         _pollCts = new CancellationTokenSource();
-        SetState(EngineState.Starting, "Starting", $"{profile.Name} · starting server");
+        SetState(EngineState.Starting, "Starting", profile.Name);
         UpdateHeader();
         _ = PollLoopAsync(session, _pollCts.Token);
     }
@@ -363,7 +450,7 @@ public sealed partial class MainForm
         _opCts?.Cancel();
         _chat.Cancel();
         if (!_server.IsRunning && _server.Active is null) { SetState(EngineState.Stopped, "Stopped", ""); return true; }
-        SetState(EngineState.Stopping, "Stopping", "Ending the Basalt process tree");
+        SetState(EngineState.Stopping, "Stopping", _activeName ?? "");
         bool ok = await _server.StopAsync();
         _snap = null;
         if (ok)
@@ -371,7 +458,7 @@ public sealed partial class MainForm
             _activeProfileId = null; _activeSignature = null; _activeName = null;
             SetState(EngineState.Stopped, "Stopped", "");
         }
-        else SetState(EngineState.Error, "Stop failed", "See Logs");
+        else SetState(EngineState.Error, "Basalt did not stop", "See Logs for what to do");
         ClearDashboard();
         UpdateHeader();
         return ok;
@@ -387,18 +474,16 @@ public sealed partial class MainForm
         _ = _server.StopAsync(); // releases the handle; the process has already exited
         _activeProfileId = null; _activeSignature = null;
         var why = _server.Log.LastError ?? $"Basalt exited with code {code}.";
-        SetState(EngineState.Error, "Basalt exited", Short(why));
+        SetState(EngineState.Error, "Basalt exited", why);
         ClearDashboard();
         UpdateHeader();
         Notify("Basalt stopped unexpectedly", why, ToolTipIcon.Error);
     }
 
-    static string Short(string s) => s.Length > 90 ? s[..87] + "…" : s;
-
     void Fail(string title, string message)
     {
-        SetState(EngineState.Error, title, Short(message.Replace('\n', ' ')));
-        if (Visible) MessageBox.Show(this, message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        SetState(EngineState.Error, title, message.ReplaceLineEndings(" "));
+        if (Visible) Ui.Tell(this, title, message);
         else Notify(title, message, ToolTipIcon.Warning); // tray and automatic launches
     }
 
@@ -417,7 +502,7 @@ public sealed partial class MainForm
         var status = J.Str(r.Body, "status");
         bool ok = r.Ok && status is "unloaded" or "loaded" or "not loaded";
         if (!ok)
-            MessageBox.Show(this, $"Basalt refused to {(unload ? "unload" : "load")} the model: {(r.Ok ? status : r.Message)}", "Caldera", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Ui.Tell(this, unload ? "Model not unloaded" : "Model not loaded", $"Basalt answered: {(r.Ok ? status : r.Message)}");
     }
 
     // ───────────────────────────── Polling ─────────────────────────────
@@ -451,16 +536,16 @@ public sealed partial class MainForm
             if (first) UpdateHeader();
             if (!_effortsAsked && _snap is { ModelId: { } id, Efforts.Count: > 0 }) { _effortsAsked = true; _ = ReadEffortsAsync(id, _snap.Efforts, _session); }
             var st = _snap.State;
-            var model = _snap.ModelId ?? "model";
+            var model = Snapshot.ShortName(_snap.ModelId);
             switch (st)
             {
                 case EngineState.Loading:
-                    SetState(st, _snap.LoadPercent is { } pc ? $"Loading {pc:0}%" : "Loading", model); break;
+                    SetState(st, _snap.LoadPercent is { } pc ? $"Loading {pc:0}%" : "Loading", model, _snap.LoadPercent ?? 0); break;
                 case EngineState.Busy:
-                    var phase = _snap.LiveState == "reading" ? "Reading prompt" : _snap.Phase ?? "Generating";
-                    SetState(st, "Ready · busy", $"{phase}{(_snap.LiveTokS is { } ts ? $" · {ts:0.0} t/s" : "")}"); break;
+                    var phase = _snap.LiveState == "reading" ? "Reading prompt" : _snap.Phase is { Length: > 0 } ph ? char.ToUpper(ph[0]) + ph[1..] : "Generating";
+                    SetState(st, phase, _snap.LiveTokS is { } ts ? $"{ts:0.0} t/s · {model}" : model); break;
                 case EngineState.Unloaded:
-                    SetState(st, "Unloaded", "Loads on the next request"); break;
+                    SetState(st, "Unloaded", $"{model} loads on the next request"); break;
                 default:
                     SetState(st, "Ready", model); break;
             }
@@ -471,7 +556,7 @@ public sealed partial class MainForm
         }
         else if (r.Status == 401)
         {
-            SetState(EngineState.Error, "API key refused", "Basalt rejected the key; check Settings and restart");
+            SetState(EngineState.Error, "API key refused", "Check the key in Settings, then restart");
         }
         else if (_state is EngineState.Starting or EngineState.Loading)
         {
@@ -508,66 +593,60 @@ public sealed partial class MainForm
     {
         Array.Fill(_cpuHist, null);
         Array.Fill(_ramHist, null);
-        foreach (var t in new[] { _tGpu, _tVram, _tCpu, _tRam, _tGen, _tPrefill }) { t.Set("N/A", ""); t.Spark.SetValues([]); }
-        string idle = _server.IsRunning ? "Waiting for Basalt…" : "Basalt is not running";
-        _actRequests.Text = idle; _actLast.Text = "—"; _actTotals.Text = "—";
+        foreach (var t in new[] { _tGpu, _tVram, _tCpu, _tRam, _tGen, _tPrefill }) t.Set("—", "", [], muted: true);
         _compact?.CopyTiles(_tGpu, _tVram, _tRam, _tGen);
+        if (_tilesShown != _server.IsRunning)
+        {
+            _tilesShown = !_tilesShown;
+            _tilesEmpty.Visible = !_tilesShown && !_needsSetup;
+            _tiles.Visible = _tilesShown;
+        }
         UpdateMetrics();
+        UpdateActivity();
         UpdateConnection();
     }
 
     void UpdateDashboard()
     {
-        var s = _snap;
-        if (s is null) return;
-        static string Pct(double? v) => v is { } x ? $"{x:0}%" : "N/A";
-        static string Gib(double? bytes) => bytes is { } b ? (b / (1L << 30)).ToString("0.0", CultureInfo.CurrentCulture) : "N/A";
-        static string Rate(double? v) => v is { } x ? $"{x:0.0} t/s" : "—";
+        if (_snap is not { } s) return;
+        static string Gib(double bytes) => (bytes / (1L << 30)).ToString("0.0", CultureInfo.CurrentCulture);
+        static void Percent(MetricTile t, double? v, string caption, double?[] samples) => t.Set(v is { } x ? $"{x:0}%" : "N/A", caption, samples, muted: v is null);
+        static void Memory(MetricTile t, double? used, double? total, double?[] samples, double scale)
+        {
+            t.Max = total / scale;
+            t.Set(used is { } u ? $"{Gib(u)} GiB" : "N/A", total is { } all ? $"of {Gib(all)} GiB" : "", samples, muted: used is null);
+        }
+        const string none = "No requests yet";
+        static void Rate(MetricTile t, double? now, string idle, double?[] samples) => t.Set(now is { } v ? $"{v:0.0} t/s" : "Idle", now is not null && idle == none ? "First request" : idle, samples, muted: now is null);
 
-        _tGpu.Set(Pct(s.GpuUtil), string.Join(" · ", new[] { s.GpuTemp is { } t ? $"{t:0} °C" : null, s.GpuPower is { } p ? $"{p:0} W" : null }.Where(x => x is not null)));
-        _tGpu.Spark.SetValues(s.HistGpuUtil);
-        _tVram.Set(s.VramUsed is null ? "N/A" : $"{Gib(s.VramUsed)} GiB", s.VramTotal is { } vt ? $"of {Gib(vt)} GiB" : "");
-        _tVram.Spark.Max = s.VramTotal;
-        _tVram.Spark.SetValues(s.HistVram);
-        _tCpu.Set(Pct(s.Cpu), "System");
-        _tCpu.Spark.SetValues((double?[])_cpuHist.Clone());
-        _tRam.Set(s.RamUsed is null ? "N/A" : $"{Gib(s.RamUsed)} GiB", s.RamTotal is { } rt ? $"of {Gib(rt)} GiB" : "");
-        _tRam.Spark.Max = s.RamTotal / (1L << 30);
-        _tRam.Spark.SetValues((double?[])_ramHist.Clone());
+        Percent(_tGpu, s.GpuUtil, string.Join(" · ", new[] { s.GpuTemp is { } c ? $"{c:0} °C" : null, s.GpuPower is { } p ? $"{p:0} W" : null }.Where(x => x is not null)), s.HistGpuUtil);
+        Memory(_tVram, s.VramUsed, s.VramTotal, s.HistVram, 1);
+        Percent(_tCpu, s.Cpu, "Whole system", (double?[])_cpuHist.Clone());
+        Memory(_tRam, s.RamUsed, s.RamTotal, (double?[])_ramHist.Clone(), 1L << 30);
 
         var last = s.LastRequest;
-        double? lastDecode = J.Num(last, "decode_tok_s");
-        double? lastPromptMs = J.Num(last, "prompt_ms"), lastPrompt = J.Num(last, "prompt_tokens");
-        double? lastPrefill = lastPromptMs is > 0 && lastPrompt is { } lp ? lp / (lastPromptMs.Value / 1000) : null;
-        _tGen.Set(s.State == EngineState.Busy && s.LiveTokS is not null ? Rate(s.LiveTokS) : "Idle", lastDecode is { } ld ? $"Last request {ld:0.0} t/s" : "No request yet");
-        _tGen.Spark.SetValues(s.HistTokS);
-        _tPrefill.Set(s.LiveState == "reading" && s.LivePrefill is not null ? Rate(s.LivePrefill) : "Idle", lastPrefill is { } lpf ? $"Last request {lpf:0} t/s" : "No request yet");
-        _tPrefill.Spark.SetValues(s.HistPrefill);
+        double? promptMs = J.Num(last, "prompt_ms"), prompt = J.Num(last, "prompt_tokens");
+        Rate(_tGen, s.State == EngineState.Busy ? s.LiveTokS : null, J.Num(last, "decode_tok_s") is { } ld ? $"Last request {ld:0.0} t/s" : none, s.HistTokS);
+        Rate(_tPrefill, s.LiveState == "reading" ? s.LivePrefill : null, promptMs is > 0 && prompt is { } lp ? $"Last request {lp / (promptMs.Value / 1000):N0} t/s" : none, s.HistPrefill);
 
-        _actRequests.Text = $"{s.Active ?? 0:0} active · {s.Queued ?? 0:0} queued" +
-                            (s.MaxContext is { } mc and > 0 ? $" · context {mc:N0} tokens" : "") +
-                            (s.State == EngineState.Busy && s.PromptTokens is { } pt ? $" · prompt {pt:N0}, generated {s.Generated ?? 0:N0}" : "");
-        _actLast.Text = last is null ? "No requests yet"
-            : $"{J.Num(last, "prompt_tokens") ?? 0:N0} prompt → {J.Num(last, "output_tokens") ?? 0:N0} output tokens" +
-              (J.Num(last, "ttft_s") is { } ttft ? $" · TTFT {ttft:0.00} s" : "") +
-              (J.Str(last, "finish") is { } fin ? $" · {fin}" : "");
-        _actTotals.Text = s.TotalRequests is null ? "N/A"
-            : $"{s.TotalRequests:N0} request{(s.TotalRequests == 1 ? "" : "s")} · {s.TotalPrompt ?? 0:N0} prompt · {s.TotalWritten ?? 0:N0} generated tokens" +
-              (s.TotalsSince is { } since ? $" · since {DateTimeOffset.FromUnixTimeSeconds((long)since).LocalDateTime:g}" : "");
         _compact?.CopyTiles(_tGpu, _tVram, _tRam, _tGen);
+        UpdateActivity();
         UpdateMetrics();
-        UpdateConnection();
+        if (_modelId.Text != s.ModelId) UpdateConnection();
     }
 
     // ───────────────────────────── State & header ─────────────────────────────
 
-    void SetState(EngineState state, string text, string detail)
+    void SetState(EngineState state, string text, string detail, double? percent = null)
     {
         _state = state;
-        _status.Set(state, text, detail);
+        _status.Set(state, text, detail, percent);
+        if (_tips.GetToolTip(_status) != detail) _tips.SetToolTip(_status, detail); // long errors are shortened on screen
         bool running = _server.IsRunning || state is EngineState.Starting or EngineState.Loading;
         _startStop.Text = running ? "Stop" : "Start";
-        Ui.SetKind(_startStop, running ? ButtonKind.Danger : ButtonKind.Primary);
+        _startStop.Glyph = running ? "\uEE95" : "\uF5B0";
+        Ui.SetKind(_startStop, running ? ButtonKind.Secondary : ButtonKind.Primary);
+        _consoleLink.Enabled = _server.IsRunning;
         _startStop.Enabled = !_lifecycleBusy && state != EngineState.Stopping;
         _restart.Visible = running; _restart.Enabled = state != EngineState.Stopping;
         bool multi = _snap is not null && J.At(_snap.Raw, "models") is System.Text.Json.Nodes.JsonArray { Count: > 1 };
@@ -580,7 +659,7 @@ public sealed partial class MainForm
         if (_snap?.VramUsed is { } vu && _snap.VramTotal is { } vt) tip += $" · VRAM {vu / (1L << 30):0.0}/{vt / (1L << 30):0.0} GiB";
         _tray.Text = tip.Length > 127 ? tip[..127] : tip;
         _trayStop.Enabled = running;
-        _compact?.SetStatus(state, text, detail);
+        _compact?.CopyStatus(_status);
         _chat.UpdateTarget(running ? _client : null, _snap?.ModelId, multi, state, _snap is null ? [] : _efforts);
         DesktopIntegration.KeepAwake(_server.IsRunning && _store.Settings.PreventSleep);
         UpdatePending();
@@ -588,24 +667,27 @@ public sealed partial class MainForm
 
     void UpdateHeader()
     {
-        var s = _store.Settings;
-        _onboarding.Visible = string.IsNullOrEmpty(s.EnginePath);
-        _engineLine.Text = string.IsNullOrEmpty(s.EnginePath) ? "No Basalt installation selected"
-            : "Basalt" + (BasaltVersion is { } v ? " " + v : "") + (_mock ? " · mock engine" : "");
-        _tips.SetToolTip(_engineLine, s.EnginePath);
-        if (_state == EngineState.Stopped) SetState(EngineState.Stopped, "Stopped", _activeName ?? "");
+        if (_state == EngineState.Stopped)
+            SetState(EngineState.Stopped, "Stopped", string.IsNullOrEmpty(_store.Settings.EnginePath) ? "No Basalt installation chosen" : "Basalt" + (BasaltVersion is { } v ? " " + v : ""));
+        UpdateSetup();
+        UpdateActivity();
         UpdateConnection();
     }
+
+    bool _pendingShown;
 
     void UpdatePending()
     {
         string? text = null;
+        bool invalid = _editor.Mode == ProfileMode.Gui && !ReadEditorQuiet();
         if (_activeSignature is not null && _server.IsRunning)
-            text = _editor.Id != _activeProfileId ? $"⟳ Running \"{_activeName}\". Restart to launch \"{_editor.Name}\"."
-                : _editor.Mode == ProfileMode.Gui && !ReadEditorQuiet() ? "Fix the highlighted fields before restarting."
-                : Signature(_editor) != _activeSignature ? "⟳ Changes apply on restart." : null;
+            text = _editor.Id != _activeProfileId ? $"Basalt is running \"{_activeName}\". Restart to switch to \"{_editor.Name}\"."
+                : invalid ? "Correct the values shown in red before restarting."
+                : Signature(_editor) != _activeSignature ? "These changes apply when Basalt restarts." : null;
+        else if (invalid) text = "Correct the values shown in red before starting.";
         _pending.Text = text ?? "";
-        _pending.Visible = text is not null;
+        _pending.ForeColor = invalid ? Theme.Bad : Theme.Busy;
+        if (_pendingShown != text is not null) _pending.Visible = _pendingShown = text is not null;
         // The editor is on its own tab, so the header button and the tab's dot say it everywhere else.
         _restart.Text = text is null ? "Restart" : "Restart to apply";
         Ui.SetKind(_restart, text is null ? ButtonKind.Secondary : ButtonKind.Primary);
@@ -616,7 +698,7 @@ public sealed partial class MainForm
 
     void OpenConsole(string path)
     {
-        if (!_server.IsRunning) { MessageBox.Show(this, "Start Basalt first; the console is served by Basalt itself.", "Caldera", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+        if (!_server.IsRunning) { Ui.Tell(this, "Basalt is not running", "Start it first; Basalt serves the console itself."); return; }
         Ui.Open($"http://127.0.0.1:{Port}{path}");
     }
 
@@ -632,8 +714,8 @@ public sealed partial class MainForm
             var preview = new NativeConfig.Launch(s.EnginePath, EngineRoot()!, cfg, s.PythonPath, s.ExtraPathDirs, s.Port, _store.KeyPath, _mock);
             text = "# Preview (not running). The GUI config file is written when Basalt starts.\r\n" + preview.ToPowerShell();
         }
-        else { MessageBox.Show(this, "Select the Basalt executable in Settings first.", "Caldera"); return; }
-        Ui.Copy(text);
+        else { Ui.Tell(this, "No launch command yet", "Choose the Basalt executable in Settings first."); return; }
+        Ui.Copy(text, "the launch command");
     }
 
     void OpenSettings()
@@ -651,16 +733,16 @@ public sealed partial class MainForm
 
     void BuildTray()
     {
-        var menu = new ContextMenuStrip();
+        var menu = Ui.Menu();
         menu.Items.Add("Open Caldera", null, (_, _) => ShowFromTray());
-        menu.Items.Add("Compact Monitor", null, (_, _) => ToggleCompact());
+        menu.Items.Add("Compact monitor", null, (_, _) => ToggleCompact());
         _trayStart = new ToolStripMenuItem("Start last saved profile", null, async (_, _) => await StartLastSavedAsync());
         _trayFavorites = new ToolStripMenuItem("Favorites");
         _trayStop = new ToolStripMenuItem("Stop Basalt", null, async (_, _) => await StopAsync()) { Enabled = false };
         menu.Items.AddRange([_trayStart, _trayFavorites, _trayStop, new ToolStripSeparator()]);
         menu.Items.Add("Open Basalt Console", null, (_, _) => OpenConsole("/"));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Stop and Exit", null, async (_, _) => await ExitAsync());
+        menu.Items.Add("Stop Basalt and exit", null, async (_, _) => await ExitAsync());
         _tray = new NotifyIcon { Icon = Ui.AppIcon(EngineState.Stopped), Text = "Caldera", ContextMenuStrip = menu, Visible = true };
         _tray.DoubleClick += (_, _) => ShowFromTray();
     }
@@ -683,7 +765,7 @@ public sealed partial class MainForm
         await StartAsync(saved.Clone(), fromEditor: false);
     }
 
-    void ShowFromTray()
+    internal void ShowFromTray()
     {
         _startHidden = false;
         Show();
@@ -705,7 +787,7 @@ public sealed partial class MainForm
             e.Cancel = true; // the close button minimizes to the tray
             SaveWindow();
             Hide();
-            if (!_trayHintShown) { _trayHintShown = true; _tray.ShowBalloonTip(3000, "Caldera is still running", "Use Stop and Exit in the tray menu to quit.", ToolTipIcon.Info); }
+            if (!_trayHintShown) { _trayHintShown = true; _tray.ShowBalloonTip(3000, "Caldera is still running", "Right-click its icon here and choose Stop Basalt and exit to quit.", ToolTipIcon.Info); }
             return;
         }
         // Explicit exit, Windows shutdown or log-off: normal cleanup of the tracked process tree.
@@ -718,13 +800,18 @@ public sealed partial class MainForm
     async Task ExitAsync()
     {
         if (_exiting) return;
+        if (IsDirty())
+        {
+            ShowFromTray();
+            if (!ConfirmDiscard()) return;
+        }
         _exiting = true;
         SaveWindow();
         if (_server.IsRunning && !await StopAsync())
         {
             _exiting = false;
             ShowFromTray();
-            MessageBox.Show(this, "Basalt did not exit. See Logs; end it manually before exiting.", "Caldera", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Ui.Tell(this, "Basalt did not stop", "See Logs, and end it manually before exiting Caldera.");
             return;
         }
         _tray.Visible = false;

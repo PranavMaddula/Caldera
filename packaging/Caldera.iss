@@ -43,12 +43,12 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   if Running() then
-    Result := 'Caldera is running. Choose "Stop and Exit" in its notification area menu, then try again.';
+    Result := 'Caldera is running. Exit it from its icon in the notification area, then try again.';
 end;
 
 function InitializeUninstall(): Boolean;
 begin
   Result := not Running();
   if not Result then
-    SuppressibleMsgBox('Caldera is running. Choose "Stop and Exit" in its notification area menu, then try again.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox('Caldera is running. Exit it from its icon in the notification area, then try again.', mbError, MB_OK, IDOK);
 end;

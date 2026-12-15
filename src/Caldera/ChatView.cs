@@ -16,20 +16,23 @@ public sealed class ChatView : Card
 
     readonly List<Turn> _turns = [];
     BasaltClient? _client;
-    string? _model, _hint;
+    string? _model;
     bool _ready, _loaded;
     CancellationTokenSource? _cts; // non-null while a request is in flight
 
-    readonly RichTextBox _log = new() { ReadOnly = true, Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, BackColor = Theme.Card, ForeColor = Theme.Text, DetectUrls = false, AccessibleName = "Conversation" };
-    readonly TextBox _input = new() { Multiline = true, Dock = DockStyle.Fill, Height = 64, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true, PlaceholderText = "Message", AccessibleName = "Message" };
-    readonly FlatButton _send = Ui.Primary("&Send");
+    readonly OutputBox _log = new("Conversation");
+    readonly EmptyState _empty = new();
+    readonly TextBox _input = new() { Multiline = true, Dock = DockStyle.Fill, Height = 20, AcceptsReturn = true, PlaceholderText = "Message", AccessibleName = "Message" };
+    readonly FieldBox _inputBox;
+    readonly FlatButton _send = Ui.Primary("Send");
     readonly FlatButton _regen = Ui.Secondary("Regenerate"), _copy = Ui.Secondary("Copy ▾"), _save = Ui.Secondary("Save…"), _clear = Ui.Secondary("Clear");
-    readonly LinkLabel _count;
-    readonly Label _info = Ui.Label("", Theme.Small, Theme.SubtleText);
-    readonly TextBox _system = new() { Multiline = true, Dock = DockStyle.Fill, Height = 48, ScrollBars = ScrollBars.Vertical, PlaceholderText = "Optional instructions for the model", AccessibleName = "System prompt" };
-    readonly DropDown _effort = new() { Width = 100, Margin = Padding.Empty, AccessibleName = "Chat reasoning effort" };
-    readonly TextBox _temp = new() { Width = 72, PlaceholderText = "default", AccessibleName = "Temperature" };
-    readonly TextBox _max = new() { Width = 72, PlaceholderText = "default", AccessibleName = "Maximum output tokens" };
+    readonly FlatButton _count;
+    const string KeyHint = "Enter sends, Shift+Enter starts a new line";
+    readonly Label _info = Ui.Label(KeyHint, Theme.Small, Theme.SubtleText);
+    readonly TextBox _system = new() { Multiline = true, Dock = DockStyle.Fill, Height = 54, PlaceholderText = "Optional instructions for the model", AccessibleName = "System prompt" };
+    readonly DropDown _effort = new() { Width = 120, Margin = Padding.Empty, AccessibleName = "Chat reasoning effort" };
+    readonly TextBox _temp = new() { PlaceholderText = "default", AccessibleName = "Temperature" };
+    readonly TextBox _max = new() { PlaceholderText = "default", AccessibleName = "Maximum output tokens" };
 
     readonly ToolTip _tips;
 
@@ -37,65 +40,94 @@ public sealed class ChatView : Card
     {
         _tips = tips;
         Dock = DockStyle.Fill;
-        Padding = new Padding(16, 14, 16, 14);
         Margin = Padding.Empty;
 
         var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = Theme.Card };
         t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         for (int i = 0; i < 5; i++) t.RowStyles.Add(i == 2 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
 
-        var head = Ui.Grid(2, 100);
-        head.Controls.Add(Ui.Label("Chat", Theme.Section), 0, 0);
-        head.Controls.Add(Ui.Row(_regen, _copy, _save, _clear), 1, 0);
-        t.Controls.Add(head, 0, 0);
-
         var options = Ui.Grid(2, 0, 100);
         options.Visible = false;
-        options.Controls.Add(Ui.FieldLabel("System prompt"), 0, 0);
+        options.Margin = new Padding(0, 0, 0, 10);
+        var toggle = Ui.Secondary("Options ▾");
+        toggle.Margin = Padding.Empty;
+        toggle.Click += (_, _) => { options.Visible = !options.Visible; toggle.Text = options.Visible ? "Options ▴" : "Options ▾"; };
+
+        var head = Ui.Grid(2, 100);
+        head.Margin = new Padding(0, 0, 0, 10);
+        var title = Ui.Label("Chat", Theme.Section);
+        title.Anchor = AnchorStyles.Left;
+        head.Controls.Add(title, 0, 0);
+        head.Controls.Add(Ui.Row(_regen, _copy, _save, _clear, toggle), 1, 0);
+        t.Controls.Add(head, 0, 0);
+
+        options.Controls.Add(Ui.BesideField(Ui.FieldLabel("System prompt"), 0), 0, 0);
         options.Controls.Add(Ui.Framed(_system), 1, 0);
         _effort.SetOptions(Snapshot.EffortOptions([])); // the model's own levels are added once Basalt reports them
         _effort.SelectedIndex = 0;
         _effort.Enabled = false;
-        var effortLabel = Ui.FieldLabel("Reasoning effort");
-        effortLabel.Margin = new Padding(0, 14, 12, 6);
-        options.Controls.Add(effortLabel, 0, 1);
-        var tuning = Ui.Row(_effort, Ui.Row(Spaced("Temperature"), Ui.Framed(_temp, 80)), Ui.Row(Spaced("Max output tokens"), Ui.Framed(_max, 80)));
+        options.Controls.Add(Ui.BesideField(Ui.FieldLabel("Reasoning effort"), 8), 0, 1);
+        var tuning = Ui.Row(_effort, Spaced("Temperature"), Ui.Framed(_temp, 80), Spaced("Max output tokens"), Ui.Framed(_max, 80));
         tuning.Margin = new Padding(0, 8, 0, 0);
         options.Controls.Add(tuning, 1, 1);
-        LinkLabel toggle = null!;
-        toggle = Ui.Link("Show options", () => { options.Visible = !options.Visible; toggle.Text = options.Visible ? "Hide options" : "Show options"; });
-        var optionArea = Ui.Grid(1, 100);
-        optionArea.Margin = new Padding(0, 0, 0, 8);
-        optionArea.Controls.Add(toggle, 0, 0);
-        optionArea.Controls.Add(options, 0, 1);
-        t.Controls.Add(optionArea, 0, 1);
-        t.Controls.Add(_log, 0, 2);
+        t.Controls.Add(options, 0, 1);
+
+        var body = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        body.Controls.Add(_log);
+        body.Controls.Add(_empty);
+        _empty.BringToFront();
+        t.Controls.Add(body, 0, 2);
 
         var entry = Ui.Grid(2, 100);
-        entry.Margin = new Padding(0, 10, 0, 4);
-        entry.Controls.Add(Ui.Framed(_input), 0, 0);
+        entry.Margin = new Padding(0, 10, 0, 6);
+        _inputBox = Ui.Framed(_input);
+        _inputBox.Padding = new Padding(10, 9, 4, 7);
+        _inputBox.Height = 36;
+        entry.Controls.Add(_inputBox, 0, 0);
         _send.Margin = new Padding(8, 0, 0, 0);
         _send.MinimumSize = new Size(88, 36);
+        _send.Anchor = AnchorStyles.Bottom;
         entry.Controls.Add(_send, 1, 0);
         t.Controls.Add(entry, 0, 3);
         _count = Ui.Link("Count tokens", async () => await CountTokensAsync());
+        _count.Margin = new Padding(0, 0, 16, 0);
         tips.SetToolTip(_count, "Counts the message with Basalt's tokenizer, as plain text without the chat template");
-        _info.Margin = new Padding(0, 5, 0, 0);
+        _info.Margin = new Padding(0, 3, 0, 0);
         t.Controls.Add(Ui.Row(_count, _info), 0, 4);
         Controls.Add(t);
 
-        _send.Click += async (_, _) => { if (_cts is not null) _cts.Cancel(); else await SendAsync(); };
-        _regen.Click += async (_, _) => await RegenerateAsync();
-        _clear.Click += (_, _) => Reset();
+        // These buttons turn off or disappear when used, so the keyboard goes back to the message box.
+        _send.Click += async (_, _) => { _input.Focus(); if (_cts is not null) _cts.Cancel(); else await SendAsync(); };
+        _regen.Click += async (_, _) => { _input.Focus(); await RegenerateAsync(); };
+        _clear.Click += (_, _) => { _input.Focus(); Reset(); };
         _save.Click += (_, _) => Save();
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("Copy last response", null, (_, _) => { if (_turns.LastOrDefault(x => x.Role == "assistant") is { Content.Length: > 0 } a) Ui.Copy(a.Content); });
-        menu.Items.Add("Copy conversation", null, (_, _) => Ui.Copy(Transcript()));
-        _copy.Click += (_, _) => menu.Show(_copy, new Point(0, _copy.Height));
-        _input.TextChanged += (_, _) => UpdateButtons();
+        var menu = Ui.Menu();
+        menu.Items.Add("Last response", null, (_, _) => { if (_turns.LastOrDefault(x => x.Role == "assistant") is { Content.Length: > 0 } a) Ui.Copy(a.Content, "the last response"); });
+        menu.Items.Add("Whole conversation", null, (_, _) => Ui.Copy(Transcript(), "the conversation"));
+        _copy.Click += (_, _) => Ui.DropMenu(menu, _copy);
+        _input.TextChanged += (_, _) => { FitInput(); UpdateButtons(); };
+        _input.SizeChanged += (_, _) => FitInput();
+        _input.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Escape && _cts is not null) { e.SuppressKeyPress = true; _cts.Cancel(); }
+            if (e.KeyCode != Keys.Enter || e.Shift) return;
+            e.SuppressKeyPress = true;
+            if (_cts is null && _send.Enabled) await SendAsync();
+        };
+        VisibleChanged += (_, _) => { if (Visible && _ready) _input.Focus(); };
         UpdateButtons();
 
-        static Label Spaced(string text) { var l = Ui.FieldLabel(text); l.Margin = new Padding(16, 6, 8, 6); return l; }
+        static Label Spaced(string text) { var l = Ui.FieldLabel(text); l.Margin = new Padding(20, 6, 8, 6); l.Anchor = AnchorStyles.Top; return l; }
+    }
+
+    /// <summary>The message box grows with its text up to eight lines, then scrolls.</summary>
+    void FitInput()
+    {
+        int line = Theme.Body.Height, lines = _input.TextLength == 0 ? 1 : _input.GetLineFromCharIndex(_input.TextLength) + 1;
+        int height = Math.Clamp(lines, 1, 8) * line + _inputBox.Padding.Vertical + 2;
+        if (_inputBox.MinimumSize.Height != height) { _inputBox.MinimumSize = new Size(0, height); _inputBox.Height = height; }
+        var bars = lines > 8 ? ScrollBars.Vertical : ScrollBars.None;
+        if (_input.ScrollBars != bars) _input.ScrollBars = bars;
     }
 
     /// <summary>Follows the running server. Only one registered model is supported; several are left to the console.</summary>
@@ -106,10 +138,12 @@ public sealed class ChatView : Card
         _model = severalModels ? null : model;
         _loaded = state is EngineState.Ready or EngineState.Busy;
         _ready = client is not null && _model is not null && (_loaded || state == EngineState.Unloaded);
-        ShowHint(severalModels ? "Several models are configured. Use the Basalt Console to choose one and chat."
-            : !_ready ? "Start Basalt to chat with the model."
-            : state == EngineState.Unloaded ? $"{_model} is unloaded. Sending a message loads it first."
-            : $"Ready to chat with {_model}. The conversation is temporary unless you save it.");
+        var (title, detail) = severalModels ? ("Several models are configured", "Use the Basalt Console to choose one and chat.")
+            : client is null ? ("Basalt is not running", "Start it to chat with the model.")
+            : !_ready ? ("Getting ready", "You can chat as soon as the model has loaded.")
+            : state == EngineState.Unloaded ? ("The model is unloaded", "Sending a message loads it first.")
+            : ($"Chat with {Snapshot.ShortName(_model)}", "Conversations are temporary unless you save them.");
+        _empty.Set(title, detail);
         UpdateButtons();
     }
 
@@ -131,35 +165,30 @@ public sealed class ChatView : Card
         _cts?.Cancel();
         _cts = null; // the running request sees it was replaced and discards its result
         _turns.Clear();
-        _hint = null;
         _log.Clear();
-        _info.Text = "";
+        Info(KeyHint);
         UpdateButtons();
     }
 
     public void Cancel() => _cts?.Cancel();
 
-    void ShowHint(string text)
-    {
-        if (_cts is not null || _turns.Count > 0 || _hint == text) return;
-        _log.Clear();
-        Append(text, Theme.Body, Theme.SubtleText);
-        _hint = text;
-    }
+    bool? _anyShown;
 
     void UpdateButtons()
     {
         bool busy = _cts is not null;
-        var label = busy ? "Stop" : "&Send";
-        if (_send.Text != label)
-        {
-            _send.Text = label;
-            Ui.SetKind(_send, busy ? ButtonKind.Danger : ButtonKind.Primary);
-        }
+        _send.Text = busy ? "Stop" : "Send";
+        Ui.SetKind(_send, busy ? ButtonKind.Secondary : ButtonKind.Primary);
         _send.Enabled = busy || (_ready && _input.Text.Trim().Length > 0);
         _regen.Enabled = !busy && _ready && _turns.Count > 0;
-        _copy.Enabled = _save.Enabled = _turns.Count > 0;
-        _clear.Enabled = _turns.Count > 0 || busy;
+        _input.Enabled = _ready || busy;
+        _count.Enabled = _ready && _loaded && _input.TextLength > 0;
+        // Buttons that act on a conversation appear with it.
+        bool any = _turns.Count > 0 || busy;
+        if (any == _anyShown) return;
+        _anyShown = any;
+        _empty.Visible = !any;
+        foreach (var b in new[] { _regen, _copy, _save, _clear }) b.Visible = any;
     }
 
     void Info(string text, bool bad = false) { _info.ForeColor = bad ? Theme.Bad : Theme.SubtleText; _info.Text = text; }
@@ -170,6 +199,7 @@ public sealed class ChatView : Card
         if (!_ready || text.Length == 0 || !ReadOptions(out var temperature, out var maxTokens)) return;
         _turns.Add(new Turn("user", text));
         _input.Clear();
+        _log.ScrollToEnd(); // follow the new answer, wherever the reader was
         await RequestAsync(temperature, maxTokens);
     }
 
@@ -224,10 +254,9 @@ public sealed class ChatView : Card
         void Flush()
         {
             if (pending.Length == 0) return;
-            Append(pending.ToString(), Theme.Body, inReasoning == true ? Theme.SubtleText : Theme.Text);
+            _log.Append((pending.ToString(), Theme.Body, inReasoning == true ? Theme.SubtleText : Theme.Text));
             pending.Clear();
             sinceFlush.Restart();
-            _log.ScrollToCaret();
         }
         void Add(string piece, bool isReasoning)
         {
@@ -236,10 +265,12 @@ public sealed class ChatView : Card
                 Flush();
                 if (inReasoning is null) Info("Responding…");
                 if (isReasoning || inReasoning is not null)
-                    Append((inReasoning is null ? "" : "\n\n") + (isReasoning ? "Reasoning\n" : "Answer\n"), Theme.Small, Theme.SubtleText);
+                    _log.Append(((inReasoning is null ? "" : "\n\n") + (isReasoning ? "Reasoning\n" : "Answer\n"), Theme.Small, Theme.SubtleText));
                 inReasoning = isReasoning;
             }
-            (isReasoning ? reasoning : content).Append(piece);
+            var text = isReasoning ? reasoning : content;
+            if (text.Length == 0) piece = piece.TrimStart(); // models often open with blank lines
+            text.Append(piece);
             pending.Append(piece);
             if (sinceFlush.ElapsedMilliseconds > 50) Flush(); // bounds repainting at high token rates
         }
@@ -261,10 +292,15 @@ public sealed class ChatView : Card
         if (cts != _cts || IsDisposed) return; // cleared or relaunched meanwhile
         _cts = null;
         if (content.Length > 0 || reasoning.Length > 0)
-            _turns.Add(new Turn("assistant", content.ToString(), reasoning.Length > 0 ? reasoning.ToString() : null, Stats(usage, timings, finish)));
-        Render();
+        {
+            Flush();
+            var turn = new Turn("assistant", content.ToString(), reasoning.Length > 0 ? reasoning.ToString() : null, Stats(usage, timings, finish));
+            _turns.Add(turn);
+            _log.Append(("\n" + turn.Stats + "\n", Theme.Small, Theme.SubtleText));
+        }
+        else Render(); // nothing arrived: remove the empty heading
         if (error is not null) Info("Request failed: " + error, bad: true);
-        else Info(finish == "cancelled" ? "Stopped. Basalt may take a moment to end the request." : "");
+        else Info(finish == "cancelled" ? "Stopped. Basalt may take a moment to end the request." : KeyHint);
         UpdateButtons();
     }
 
@@ -294,34 +330,23 @@ public sealed class ChatView : Card
 
     void Render()
     {
-        _hint = null;
         _log.Clear();
         foreach (var x in _turns)
         {
             AppendHeading(x.Role);
             if (x.Reasoning is not null)
             {
-                Append("Reasoning\n", Theme.Small, Theme.SubtleText);
-                Append(x.Reasoning.Trim() + "\n\n", Theme.Body, Theme.SubtleText);
-                if (x.Content.Length > 0) Append("Answer\n", Theme.Small, Theme.SubtleText);
+                _log.Append(("Reasoning\n", Theme.Small, Theme.SubtleText), (x.Reasoning.Trim() + "\n\n", Theme.Body, Theme.SubtleText));
+                if (x.Content.Length > 0) _log.Append(("Answer\n", Theme.Small, Theme.SubtleText));
             }
-            if (x.Content.Length > 0) Append(x.Content.Trim() + "\n", Theme.Body, Theme.Text);
-            if (!string.IsNullOrEmpty(x.Stats)) Append(x.Stats + "\n", Theme.Small, Theme.SubtleText);
+            if (x.Content.Length > 0) _log.Append((x.Content.Trim() + "\n", Theme.Body, Theme.Text));
+            if (!string.IsNullOrEmpty(x.Stats)) _log.Append((x.Stats + "\n", Theme.Small, Theme.SubtleText));
         }
-        _log.ScrollToCaret();
+        _log.ScrollToEnd();
     }
 
     void AppendHeading(string role) =>
-        Append((_log.TextLength > 0 ? "\n" : "") + (role == "user" ? "You" : _model ?? "Model") + "\n", Theme.Strong, role == "user" ? Theme.Accent : Theme.Text);
-
-    void Append(string text, Font font, Color color)
-    {
-        _log.SelectionStart = _log.TextLength;
-        _log.SelectionLength = 0;
-        _log.SelectionFont = font;
-        _log.SelectionColor = color;
-        _log.SelectedText = text;
-    }
+        _log.Append(((_log.TextLength > 0 ? "\n" : "") + (role == "user" ? "You" : Snapshot.ShortName(_model)) + "\n", Theme.Strong, role == "user" ? Theme.Accent : Theme.Text));
 
     string Transcript()
     {
@@ -336,7 +361,7 @@ public sealed class ChatView : Card
     {
         using var d = new SaveFileDialog { Filter = "Text (*.txt)|*.txt", FileName = $"chat-{DateTime.Now:yyyyMMdd-HHmmss}.txt", Title = "Save conversation" };
         if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
-        try { File.WriteAllText(d.FileName, Transcript()); }
+        try { File.WriteAllText(d.FileName, Transcript()); Ui.Notice?.Invoke("Saved " + Path.GetFileName(d.FileName)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Info("Not saved: " + e.Message, bad: true); }
     }
 }

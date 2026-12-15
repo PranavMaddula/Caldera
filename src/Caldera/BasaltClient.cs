@@ -147,6 +147,9 @@ public sealed class Snapshot
     public string? LiveState => J.Str(Raw, "live", "state");
     public double? LoadPercent => J.Num(Raw, "live", "load", "percent");
     public string? ModelId => J.Str(Raw, "models", 0, "id") ?? J.Str(Raw, "engine", "model");
+    /// <summary>The model's name without its file ending, for display only; requests need the full identifier.</summary>
+    public static string ShortName(string? id) => id is null ? "model" : id.EndsWith(".basalt", StringComparison.OrdinalIgnoreCase) ? id[..^7] : id;
+
     /// <summary>Reasoning efforts the model accepts, as reported: highest first, then "none" (thinking off). Some are aliases of each other.</summary>
     public IReadOnlyList<string> Efforts =>
         (J.At(Raw, "models", 0, "reasoning", "supported_efforts") as JsonArray)?.Select(e => e?.ToString() ?? "").Where(e => e.Length > 0).ToList() ?? [];

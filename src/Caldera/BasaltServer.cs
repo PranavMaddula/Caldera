@@ -10,7 +10,7 @@ public sealed class LogBuffer
 {
     const int MaxLines = 1000, MaxChars = 512 * 1024;
     readonly LinkedList<string> _lines = new();
-    int _chars;
+    int _chars, _total;
     public int Version { get; private set; }
     public string? LastError { get; private set; }
 
@@ -19,6 +19,7 @@ public sealed class LogBuffer
         lock (_lines)
         {
             _lines.AddLast(line);
+            _total++;
             _chars += line.Length + 2;
             while (_lines.Count > MaxLines || _chars > MaxChars)
             {
@@ -34,13 +35,20 @@ public sealed class LogBuffer
     /// <summary>Marks the start of a run: logs a separator and forgets the previous run's error.</summary>
     public void BeginRun(string marker) { lock (_lines) LastError = null; Add(marker, false); }
 
-    static bool IsError(string line, bool stderr) =>
+    public static bool IsError(string line, bool stderr = false) =>
         line.Contains("error:", StringComparison.OrdinalIgnoreCase) ||
         line.Contains("basalt crash", StringComparison.OrdinalIgnoreCase) ||
         (stderr && line.StartsWith("Traceback", StringComparison.Ordinal));
 
     public void Clear() { lock (_lines) { _lines.Clear(); _chars = 0; LastError = null; Version++; } }
     public void SetLastError(string message) { lock (_lines) { LastError = message; Version++; } }
+
+    /// <summary>The lines after a position returned earlier (0 for all that are kept), and the position to ask from next time.</summary>
+    public (List<string> Lines, int Next) Since(int position)
+    {
+        lock (_lines) return (_lines.Skip(Math.Max(0, position - (_total - _lines.Count))).ToList(), _total);
+    }
+
     public string Text() { lock (_lines) return string.Join(Environment.NewLine, _lines); }
 }
 
@@ -71,7 +79,7 @@ public sealed class BasaltServer
 
         ExitCode = null;
         _stopping = false;
-        Log.BeginRun($"── Starting Basalt {DateTime.Now:yyyy-MM-dd HH:mm:ss} ──");
+        Log.BeginRun($"--- Starting Basalt {DateTime.Now:yyyy-MM-dd HH:mm:ss} ---");
         var p = new Process { StartInfo = launch.ToStartInfo(), EnableRaisingEvents = true };
         p.OutputDataReceived += (_, e) => { if (e.Data is not null) Log.Add(e.Data, false); };
         p.ErrorDataReceived += (_, e) => { if (e.Data is not null) Log.Add(e.Data, true); };
@@ -92,7 +100,7 @@ public sealed class BasaltServer
         try { code = p.ExitCode; } catch (InvalidOperationException) { code = -1; }
         ExitCode = code;
         bool unexpected = !_stopping;
-        Log.Add($"── Basalt exited with code {code}{(unexpected ? "" : " (stopped)")} ──", false);
+        Log.Add($"--- Basalt exited with code {code}{(unexpected ? "" : " (stopped)")} ---", false);
         if (unexpected && Explain(code) is { } why) Log.SetLastError(why);
         Exited?.Invoke(code, unexpected);
     }

@@ -153,6 +153,24 @@ public class LogBufferTests
         log.BeginRun("-- run 2 --");
         Assert.Null(log.LastError);
     }
+
+    [Fact]
+    public void Hands_out_only_new_lines_also_after_old_ones_were_dropped()
+    {
+        var log = new LogBuffer();
+        log.Add("a", false);
+        var (first, next) = log.Since(0);
+        Assert.Equal(["a"], first);
+        Assert.Empty(log.Since(next).Lines);
+        log.Add("b", false);
+        Assert.Equal(["b"], log.Since(next).Lines);
+        for (int i = 0; i < 1500; i++) log.Add($"{i}", false);
+        Assert.Equal(1000, log.Since(next).Lines.Count); // what the buffer still holds
+        (_, next) = log.Since(next);
+        log.Clear();
+        log.Add("c", false);
+        Assert.Equal(["c"], log.Since(next).Lines);
+    }
 }
 
 public class SnapshotTests
