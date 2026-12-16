@@ -603,6 +603,7 @@ public sealed partial class MainForm
             _snap = new Snapshot { Raw = r.Body };
             if (first) UpdateHeader();
             if (!_effortsAsked && _snap is { ModelId: { } id, Efforts.Count: > 0 }) { _effortsAsked = true; _ = ReadEffortsAsync(id, _snap.Efforts, _session); }
+            RememberModel(_snap);
             var st = _snap.State;
             var model = Snapshot.ShortName(_snap.ModelId);
             switch (st)
@@ -650,7 +651,20 @@ public sealed partial class MainForm
         if (old is not null && old.SequenceEqual(levels)) return;
         _store.Settings.ModelEfforts[path] = levels;
         _store.SaveSettings();
-        if (path.Equals(_editor.ModelPath, StringComparison.OrdinalIgnoreCase)) ShowProfileEfforts(path);
+        if (path.Equals(_editor.ModelPath, StringComparison.OrdinalIgnoreCase)) ShowModelChoices(path);
+    }
+
+    /// <summary>Keeps the running model's KV cache types and defaults for the Profile tab. Older releases do not report them.</summary>
+    void RememberModel(Snapshot s)
+    {
+        if (_mock || _activeModelPath is not { } path || s.KvTypes is not { Count: > 0 } kv) return;
+        var old = _store.Settings.Models.GetValueOrDefault(path);
+        // A level set in the profile is reported as the default too, so only a run without one shows the model's own.
+        var effort = _activeGui?.ReasoningEffort is null ? s.DefaultEffort : old?.DefaultEffort;
+        if (old?.Kv?.SequenceEqual(kv) == true && old.DefaultKv == s.DefaultKv && old.DefaultEffort == effort) return;
+        _store.Settings.Models[path] = new ModelInfo([.. kv], s.DefaultKv, effort);
+        _store.SaveSettings();
+        if (path.Equals(_editor.ModelPath, StringComparison.OrdinalIgnoreCase)) ShowModelChoices(path);
     }
 
     static void Push(double?[] ring, double? v)
@@ -736,7 +750,7 @@ public sealed partial class MainForm
         _tray.Text = tip.Length > 127 ? tip[..127] : tip;
         _trayStop.Enabled = running;
         _compact?.CopyStatus(_status);
-        _chat.UpdateTarget(running ? _client : null, _snap?.ModelId, multi, state, _snap is null ? [] : _efforts);
+        _chat.UpdateTarget(running ? _client : null, _snap?.ModelId, multi, state, _snap is null ? [] : _efforts, _snap?.DefaultEffort);
         DesktopIntegration.KeepAwake(_server.IsRunning && _store.Settings.PreventSleep);
         if (changed) UpdatePending();
     }

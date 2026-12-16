@@ -2,6 +2,22 @@
 
 Downloads and checksums for each version are on the [Releases](https://github.com/PranavMaddula/Caldera/releases) page.
 
+## [1.3.0] - 2026-12-16
+
+### Added
+
+- KV Cache lists only the types the selected model takes, once Basalt 0.8.0 or newer has run it.
+- **Default** names what it stands for, such as **Default (High)** for reasoning or **Default (fp16)** for the KV cache, when Basalt reports it.
+- Drafter offers `dmtp`, and KV Cache offers `f32`.
+
+### Changed
+
+- Tested with Basalt 0.8.0. Help for a missing cuBLAS covers it: Basalt no longer needs the CUDA runtime library (cudart).
+
+### Removed
+
+- KV Cache no longer offers `q4_0`, which Basalt 0.8.0 removed. A saved profile keeps it, marked as removed; use `nvfp4` instead.
+
 ## [1.2.3] - 2026-12-15
 
 The app works the same as 1.2.2.

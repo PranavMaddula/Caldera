@@ -47,7 +47,7 @@ Clients connect directly to Basalt, so Caldera adds no proxy, background service
 
 - Windows 11 x64
 - An NVIDIA GPU supported by Basalt
-- A working [Basalt for Windows](https://github.com/jesdga95/basalt/releases/latest) installation. Caldera is tested with v0.7.3.
+- A working [Basalt for Windows](https://github.com/jesdga95/basalt/releases/latest) installation. Caldera is tested with v0.8.0 and v0.7.3.
 - At least one `.basalt` model
 
 Caldera does not install Basalt or download models. You don't need to install .NET.
@@ -107,7 +107,7 @@ Caldera never changes your Basalt installation, your models or the JSON files yo
 
 ## Troubleshooting
 
-**Basalt exits at once with `0xC0000135`.** Windows could not find a DLL, usually from the CUDA 13 runtime. If you installed CUDA through Basalt's Python packages, add this folder under **Settings → Additional PATH Directories**:
+**"cuBLAS 13 did not load", or Basalt exits at once with `0xC0000135`.** Basalt needs `cublas64_13.dll` and `cublasLt64_13.dll` from CUDA 13, beside `basalt.exe` or in a folder on PATH. Versions up to 0.7.3 also need `cudart64_13.dll`. If the files are in another folder, add it under **Settings → Additional PATH**. For example, CUDA installed through the Python packages of Basalt 0.7.3 is in:
 
 ```text
 <basalt-folder>\.venv\Lib\site-packages\nvidia\cu13\bin\x86_64
@@ -125,6 +125,7 @@ For anything else, check the **Logs** tab and [open an issue](https://github.com
 
 - Caldera runs one Basalt server at a time and doesn't attach to one you started yourself.
 - Profiles built in the app use one model and one GPU. Use a JSON file for anything else.
+- If a JSON file sets `web-port` (new in Basalt 0.8.0), **Open Basalt Console** and **Load/Unload Model** do not work, because Basalt moves them to that port.
 - Access from another device and display scaling above 100% have had little testing. Reports are welcome.
 
 ## Building from source

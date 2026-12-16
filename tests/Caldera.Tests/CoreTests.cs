@@ -140,13 +140,14 @@ public class StoreTests
         Directory.CreateDirectory(dir);
         try
         {
-            File.WriteAllText(Path.Combine(dir, "settings.json"), """{"ExtraPathDirs":null,"ModelEfforts":null}""");
+            File.WriteAllText(Path.Combine(dir, "settings.json"), """{"ExtraPathDirs":null,"ModelEfforts":null,"Models":null}""");
             File.WriteAllText(Path.Combine(dir, "profiles.json"), """[null,{"Id":"..\\x","Name":"","Gui":null},{"Id":"ok1","Name":"B"}]""");
             File.WriteAllText(Path.Combine(dir, "api-key.txt"), "my-key\nold-key\n");
             var s = new AppStore(dir);
             s.Load();
             Assert.Empty(s.Settings.ExtraPathDirs);
             Assert.Empty(s.Settings.ModelEfforts);
+            Assert.Empty(s.Settings.Models);
             Assert.Equal(2, s.Profiles.Count);
             Assert.All(s.Profiles, p => Assert.True(p.Gui is not null && p.Name.Length > 0 && p.Id.All(char.IsAsciiLetterOrDigit)));
             Assert.Equal("ok1", s.Profiles[1].Id);
@@ -302,6 +303,8 @@ public class BackupTests
         // What Basalt 0.7.3 renders for Qwen4-35B-A3B: medium is an alias of high, and xhigh of max
         (string, string)[] qwen = [("max", "xhigh"), ("xhigh", "xhigh"), ("high", "high"), ("medium", "high"), ("low", "low"), ("none", "off")];
         Assert.Equal(["none", "low", "high", "max"], BasaltClient.Distinct(qwen));
+        // Basalt 0.8.0 reports no aliases, so nothing is dropped
+        Assert.Equal(["none", "low", "high", "max"], BasaltClient.Distinct([("max", "xhigh"), ("high", "high"), ("low", "low"), ("none", "off")]));
     }
 
     [Fact]
@@ -310,6 +313,39 @@ public class BackupTests
         static IReadOnlyList<string> Read(string json) => new Snapshot { Raw = System.Text.Json.Nodes.JsonNode.Parse(json)! }.Efforts;
         Assert.Equal(["none"], Read("""{"models":[{"reasoning":{"supported_efforts":["none"]}}]}"""));
         Assert.Empty(Read("""{"models":[{}]}"""));
+    }
+
+    [Fact]
+    public void Kv_types_and_defaults_are_read_when_reported()
+    {
+        static Snapshot Read(string json) => new() { Raw = System.Text.Json.Nodes.JsonNode.Parse(json)! };
+        var s = Read("""{"models":[{"kv":{"supported":["fp16","fp8"],"default":"fp16","experimental":[]},"reasoning":{"supported_efforts":["high","none"],"default_effort":"high"}}]}""");
+        Assert.Equal(["fp16", "fp8"], s.KvTypes);
+        Assert.Equal("fp16", s.DefaultKv);
+        Assert.Equal("Default (High)", Snapshot.EffortOptions(["none", "high"], s.DefaultEffort).First().Label);
+        var old = Read("""{"models":[{"reasoning":{"supported_efforts":["none"],"default_effort":null}}]}"""); // 0.7.3, and models without levels
+        Assert.Empty(old.KvTypes);
+        Assert.Null(old.DefaultKv);
+        Assert.Equal("Default", Snapshot.EffortOptions(["none"], old.DefaultEffort).First().Label);
+    }
+
+    [Fact]
+    public void Model_facts_are_saved_but_not_exported()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "caldera-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var s = new AppStore(dir);
+            s.Load();
+            s.Settings.Models["m"] = new ModelInfo(["fp16", "fp8"], "fp16", "high");
+            s.SaveSettings();
+            Assert.DoesNotContain("fp8", s.ExportBackup());
+            var again = new AppStore(dir);
+            again.Load();
+            Assert.Equal(["fp16", "fp8"], again.Settings.Models["m"].Kv);
+            Assert.Equal("high", again.Settings.Models["m"].DefaultEffort);
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }
 

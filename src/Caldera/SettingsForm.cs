@@ -73,8 +73,8 @@ public sealed class SettingsForm : Form
             Field(g, "Executable", PathRow(_exe, BrowseExe), "bin\\basalt.exe in an existing release");
             Field(g, "Working Directory", PathRow(_workDir, () => BrowseFolder(_workDir)), "Only if the release layout needs it");
             Field(g, "Python", PathRow(_python, BrowsePython), "Optional: an existing python.exe, passed as --python");
-            Field(g, "Additional PATH", Ui.Framed(_paths), "Optional: one folder per line, prepended to Basalt's PATH (e.g. the CUDA 13 runtime folder)");
-            var hint = Ui.Label("Without the CUDA 13 runtime on PATH, basalt.exe exits at once with code 0xC0000135. If that DLL folder is not on your user PATH, add it here, e.g. <release>\\.venv\\Lib\\site-packages\\nvidia\\cu13\\bin\\x86_64.", Theme.Small, Theme.SubtleText);
+            Field(g, "Additional PATH", Ui.Framed(_paths), "Optional: one folder per line, prepended to Basalt's PATH (e.g. the folder with the cuBLAS 13 DLLs)");
+            var hint = Ui.Label("Basalt needs the cuBLAS 13 DLLs beside basalt.exe or on PATH; 0.7.3 and older also need cudart. If they are in another folder, add it here, e.g. <release>\\.venv\\Lib\\site-packages\\nvidia\\cu13\\bin\\x86_64.", Theme.Small, Theme.SubtleText);
             hint.MaximumSize = new Size(600, 0);
             Wide(g, hint);
         }, lockedWhileRunning: true));

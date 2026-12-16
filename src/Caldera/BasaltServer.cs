@@ -174,7 +174,7 @@ public sealed class BasaltServer
     /// <summary>Plain words for exit codes Basalt itself cannot explain.</summary>
     public static string? Explain(int code) => code switch
     {
-        -1073741515 => "Basalt exited at once with 0xC0000135 (a required DLL was not found). The CUDA 13 runtime (cudart, cuBLAS) is probably not on PATH: add its folder under Settings → Additional PATH.",
+        -1073741515 => "Basalt exited at once with 0xC0000135 (a required DLL was not found). Basalt 0.7.3 and older need the CUDA 13 runtime (cudart, cuBLAS) on PATH: add its folder under Settings → Additional PATH.",
         -1073741819 => "Basalt crashed with an access violation (0xC0000005). See the log above.",
         _ => null,
     };

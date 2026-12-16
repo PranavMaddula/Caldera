@@ -13,7 +13,7 @@
     <ApplicationUseCompatibleTextRendering>false</ApplicationUseCompatibleTextRendering>
     <AssemblyName>Caldera</AssemblyName>
     <RootNamespace>Caldera</RootNamespace>
-    <Version>1.2.3</Version>
+    <Version>1.3.0</Version>
     <ApplicationIcon>Caldera.ico</ApplicationIcon>
     <Product>Caldera</Product>
     <Description>Lightweight desktop control for Basalt</Description>

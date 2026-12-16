@@ -158,8 +158,15 @@ public sealed class Snapshot
     public IReadOnlyList<string> Efforts =>
         (J.At(Raw, "models", 0, "reasoning", "supported_efforts") as JsonArray)?.Select(e => e?.ToString() ?? "").Where(e => e.Length > 0).ToList() ?? [];
 
+    /// <summary>The level a request gets that names none. Like the KV types, it is reported since Basalt 0.8.0.</summary>
+    public string? DefaultEffort => J.Str(Raw, "models", 0, "reasoning", "default_effort");
+    public IReadOnlyList<string> KvTypes =>
+        (J.At(Raw, "models", 0, "kv", "supported") as JsonArray)?.Select(e => e?.ToString() ?? "").Where(e => e.Length > 0).ToList() ?? [];
+    public string? DefaultKv => J.Str(Raw, "models", 0, "kv", "default");
+
     /// <summary>Drop-down choices for a model's levels.</summary>
-    public static IEnumerable<Option> EffortOptions(IEnumerable<string> levels) => levels.Select(e => new Option(EffortLabel(e), e)).Prepend(new Option("Default", null));
+    public static IEnumerable<Option> EffortOptions(IEnumerable<string> levels, string? normal = null) =>
+        levels.Select(e => new Option(EffortLabel(e), e)).Prepend(new Option(string.IsNullOrEmpty(normal) ? "Default" : $"Default ({EffortLabel(normal)})", null));
     public static string EffortLabel(string effort) => effort switch { "none" => "Off", "xhigh" => "Extra high", _ => char.ToUpperInvariant(effort[0]) + effort[1..] };
 
     public double? MaxContext => J.Num(Raw, "engine", "max_context");

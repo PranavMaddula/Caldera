@@ -11,6 +11,7 @@ public sealed class ChatView : Card
     const int MaxChars = 400_000; // transcript bound; the oldest turns go first
 
     IReadOnlyList<string> _efforts = [];
+    string? _defaultEffort;
 
     sealed record Turn(string Role, string Content, string? Reasoning = null, string? Stats = null);
 
@@ -30,7 +31,7 @@ public sealed class ChatView : Card
     const string KeyHint = "Enter sends, Shift+Enter starts a new line";
     readonly Label _info = Ui.Label(KeyHint, Theme.Small, Theme.SubtleText);
     readonly TextBox _system = new() { Multiline = true, Dock = DockStyle.Fill, Height = 54, PlaceholderText = "Optional instructions for the model", AccessibleName = "System Prompt" };
-    readonly DropDown _effort = new() { Width = 120, Margin = Padding.Empty, AccessibleName = "Chat Reasoning Effort" };
+    readonly DropDown _effort = new() { Width = 150, Margin = Padding.Empty, AccessibleName = "Chat Reasoning Effort" };
     readonly TextBox _temp = new() { PlaceholderText = "default", AccessibleName = "Temperature" };
     readonly TextBox _max = new() { PlaceholderText = "default", AccessibleName = "Maximum Output Tokens" };
 
@@ -130,9 +131,9 @@ public sealed class ChatView : Card
     }
 
     /// <summary>Follows the running server. Only one registered model is supported; several are left to the console.</summary>
-    public void UpdateTarget(BasaltClient? client, string? model, bool severalModels, EngineState state, IReadOnlyList<string> efforts)
+    public void UpdateTarget(BasaltClient? client, string? model, bool severalModels, EngineState state, IReadOnlyList<string> efforts, string? defaultEffort)
     {
-        ShowEfforts(efforts);
+        ShowEfforts(efforts, defaultEffort);
         _client = client;
         _model = severalModels ? null : model;
         _loaded = state is EngineState.Ready or EngineState.Busy;
@@ -147,13 +148,14 @@ public sealed class ChatView : Card
     }
 
     /// <summary>Offers exactly what the running model supports; the selection stays if the model still has it.</summary>
-    void ShowEfforts(IReadOnlyList<string> efforts)
+    void ShowEfforts(IReadOnlyList<string> efforts, string? normal)
     {
         _effort.Enabled = efforts.Count > 0;
-        if (efforts.Count == 0 || efforts.SequenceEqual(_efforts)) return;
+        if (efforts.Count == 0 || efforts.SequenceEqual(_efforts) && normal == _defaultEffort) return;
         _efforts = efforts;
+        _defaultEffort = normal;
         var selected = _effort.Value;
-        _effort.SetOptions(Snapshot.EffortOptions(efforts));
+        _effort.SetOptions(Snapshot.EffortOptions(efforts, normal));
         _effort.Select(selected is not null && efforts.Contains(selected) ? selected : null);
         _tips.SetToolTip(_effort, efforts is ["none"] ? "This model has no effort levels; reasoning can only be turned off." : "The levels this model supports, as reported by Basalt.");
     }

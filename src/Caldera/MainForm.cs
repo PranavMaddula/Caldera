@@ -35,7 +35,8 @@ public sealed partial class MainForm : Form
 
     readonly DropDown _model = new() { FormattingEnabled = true, Dock = DockStyle.Fill, AccessibleName = "Model" };
     readonly TextBox _context = Num("8192 (default)", "Context Size");
-    readonly DropDown _kv = Choice("KV Cache Type", "fp16", "int8", "nvfp4", "q4_0", "k8v4", "k8v5", "fp8");
+    static readonly string[] AllKv = ["fp16", "int8", "nvfp4", "k8v4", "k8v5", "fp8", "f32"]; // until Basalt has reported the model's own
+    readonly DropDown _kv = Choice("KV Cache Type", AllKv);
     readonly ToggleSwitch _idleOn = new("Idle Unload", "After", "Never") { Margin = Padding.Empty };
     readonly TextBox _idleMinutes = new() { MaxLength = 4, AccessibleName = "Idle Unload Minutes" };
     readonly ToggleSwitch _lazy = new("Lazy Load", "Model loads on the first request", "Model loads at start");
@@ -48,7 +49,7 @@ public sealed partial class MainForm : Form
     readonly TextBox _maxRunning = Num("1 (default)", "Parallel Requests");
     readonly TextBox _gpu = Num("0 (default)", "GPU Index");
     readonly DropDown _pleIo = Choice("N-Gram Table");
-    readonly DropDown _drafter = Choice("Drafter", "dflash2", "mtp");
+    readonly DropDown _drafter = Choice("Drafter", "dmtp", "dflash2", "mtp");
     readonly TextBox _expertCache = new() { PlaceholderText = "auto (default)", Dock = DockStyle.Fill, AccessibleName = "Expert Cache" };
     readonly TextBox _convCache = Num("0 (off)", "Conversation Cache MiB");
     readonly TextBox _residentBudget = new() { PlaceholderText = "auto", Dock = DockStyle.Fill, AccessibleName = "Resident Expert Budget GiB" };
@@ -362,7 +363,7 @@ public sealed partial class MainForm : Form
         {
             var path = (_model.SelectedItem as ModelFile)?.FullPath;
             _tips.SetToolTip(_model, path);
-            ShowProfileEfforts(path);
+            ShowModelChoices(path);
         };
         modelRow.Controls.Add(_model, 0, 0);
         var browse = Ui.Icon("\uE838", "Browse for a model file", _tips);
@@ -371,7 +372,7 @@ public sealed partial class MainForm : Form
         int row = AddField(m, 0, 1, "Model", modelRow);
         row = AddField(m, 0, row, "API Model Name", _alias, "alias: the model name the API reports");
         row = AddField(m, 0, row, "Context Size", _context, "max-context: longest context in tokens (KV cache grows with it)");
-        row = AddField(m, 0, row, "KV Cache", _kv, "kv: KV storage type. int8 is recommended for Qwen4-35B-A3B");
+        row = AddField(m, 0, row, "KV Cache", _kv, "kv: KV storage type. Each model takes only some of them; the list shows those once Basalt 0.8.0 or newer has run the model. int8 is recommended for Qwen4-35B-A3B");
         AddField(m, 0, row, "Speculative", _spec, "spec: verify windows of at most N tokens; 0 or 1 turns drafting off");
 
         page.Controls.Add(FieldCard("Loading and Memory", 0, out var r), 1, 0);
@@ -399,7 +400,7 @@ public sealed partial class MainForm : Form
         row = AddField(a, 0, 0, "Parallel Requests", _maxRunning, "max-running: requests that run at once (1–64)");
         row = AddField(a, 0, row, "GPU Index", _gpu, "gpu: a single card number as nvidia-smi numbers it. Multi-GPU modes: use JSON File mode");
         row = AddField(a, 0, row, "N-Gram Table", _pleIo, "ple-io: where the n-gram (PLE) table stays. From RAM it reads faster but locks the whole table there, about 11 GiB for Qwen4-35B-A3B.\nBasalt skips the setting for models without this table, such as Gemma 4.");
-        row = AddField(a, 0, row, "Drafter", _drafter, "drafter: which drafter a pack with both uses");
+        row = AddField(a, 0, row, "Drafter", _drafter, "drafter: which drafter a model file with several uses (Qwen4-35B-A3B)");
         row = AddField(a, 0, row, "Vision", _vision, "vision: image input mode");
         var effort = Ui.Grid(1, 100);
         effort.Dock = DockStyle.Fill;
@@ -673,7 +674,6 @@ public sealed partial class MainForm : Form
         ShowMode();
         SelectModel(_editor.ModelPath);
         _context.Text = g.MaxContext?.ToString() ?? "";
-        _kv.Select(g.Kv);
         _idleOn.Checked = g.IdleUnloadSeconds is not null;
         _idleMinutes.Text = Math.Max(1, (g.IdleUnloadSeconds ?? 900) / 60).ToString();
         _lazy.Checked = g.Lazy;
@@ -701,15 +701,21 @@ public sealed partial class MainForm : Form
         UpdateEditorStatus();
     }
 
-    /// <summary>Lists the reasoning levels known for a model. Every model can turn reasoning off; the rest is known after its first run.</summary>
-    void ShowProfileEfforts(string? modelPath)
+    /// <summary>
+    /// Offers the reasoning levels and KV cache types Basalt reported when the model last ran; before that, only Off and every type.
+    /// A saved value that is not among them stays selected and is marked.
+    /// </summary>
+    void ShowModelChoices(string? modelPath)
     {
         bool loading = _loadingEditor;
         _loadingEditor = true; // filling the list is not an edit
         bool known = _store.Settings.ModelEfforts.TryGetValue(modelPath ?? "", out var levels);
-        _effort.SetOptions(Snapshot.EffortOptions(levels ?? ["none"]));
+        var info = _store.Settings.Models.GetValueOrDefault(modelPath ?? "");
+        _effort.SetOptions(Snapshot.EffortOptions(levels ?? ["none"], info?.DefaultEffort));
         _effort.Select(_editor.Gui.ReasoningEffort, known ? " (not a separate level for this model)" : "");
         _effortNote.Visible = !known && modelPath is not null;
+        _kv.SetOptions((info?.Kv ?? [.. AllKv]).Select(v => new Option(v, v)).Prepend(new Option(info?.DefaultKv is { } kv ? $"Default ({kv})" : "Default", null)));
+        _kv.Select(_editor.Gui.Kv, info is null ? " (removed in Basalt 0.8.0)" : " (not supported by this model)"); // the first is q4_0
         _loadingEditor = loading;
     }
 
@@ -729,7 +735,7 @@ public sealed partial class MainForm : Form
         }
         _model.SelectedItem = match;
         _model.EndUpdate();
-        ShowProfileEfforts(path); // also when the selected item did not change
+        ShowModelChoices(path); // also when the selected item did not change
     }
 
     void OnModeChanged()

@@ -60,6 +60,9 @@ public sealed class Profile
     }
 }
 
+/// <summary>What Basalt 0.8.0 and newer report about a model, remembered for the Profile tab.</summary>
+public sealed record ModelInfo(List<string> Kv, string? DefaultKv, string? DefaultEffort);
+
 public sealed class Settings
 {
     public string? EnginePath { get; set; }
@@ -74,6 +77,7 @@ public sealed class Settings
     public bool WindowMaximized { get; set; }
     public int[]? CompactPosition { get; set; }        // x, y
     public Dictionary<string, List<string>> ModelEfforts { get; set; } = []; // model path -> reasoning levels Basalt reported when it last ran
+    public Dictionary<string, ModelInfo> Models { get; set; } = []; // the same, for KV cache types and defaults
 
     // Opt-in desktop behavior, all off by default. "Start with Windows" is the Startup shortcut itself, not a setting.
     public bool StartBasaltOnOpen { get; set; }
@@ -124,6 +128,7 @@ public sealed class AppStore
         Settings = Read<Settings>(SettingsPath) ?? new Settings();
         Settings.ExtraPathDirs ??= [];
         Settings.ModelEfforts ??= [];
+        Settings.Models ??= [];
         Profiles = Read<List<Profile>>(ProfilesPath) ?? [];
         Repair(Profiles);
     }
@@ -181,6 +186,7 @@ public sealed class AppStore
         s.ExtraPathDirs = [];
         s.WindowBounds = s.CompactPosition = null;
         s.ModelEfforts = [];
+        s.Models = [];
         return JsonSerializer.Serialize(new Backup { CalderaBackup = 1, Settings = s, Profiles = Profiles }, Json);
     }
 
@@ -200,6 +206,7 @@ public sealed class AppStore
         s.WindowMaximized = Settings.WindowMaximized;
         s.CompactPosition = Settings.CompactPosition;
         s.ModelEfforts = Settings.ModelEfforts;
+        s.Models = Settings.Models;
         Settings = s;
         Profiles = profiles;
         SaveSettings();
