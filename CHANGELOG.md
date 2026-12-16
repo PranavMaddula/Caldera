@@ -101,6 +101,7 @@ The app works the same as 1.2.2.
 
 First release: launch profiles, start and stop, live metrics, chat, logs, notification area controls, a compact monitor, and installer and portable packages.
 
+[1.3.0]: https://github.com/PranavMaddula/Caldera/compare/v1.2.3...v1.3.0
 [1.2.3]: https://github.com/PranavMaddula/Caldera/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/PranavMaddula/Caldera/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/PranavMaddula/Caldera/compare/v1.2...v1.2.1
